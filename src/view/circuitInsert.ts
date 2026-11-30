@@ -2,7 +2,7 @@ import { defineMixin } from './mixin';
 import { Stroke } from '../types';
 import { newId } from '../utils';
 import { CircuitModal, newCircuitSession, type CircuitLook } from '../circuit/circuitModal';
-import { circuitToPolylines } from '../circuit/geometry';
+import { circuitParts, circuitToPolylines, SYMBOL_WIDTH } from '../circuit/geometry';
 import { cloneCircuit } from '../circuit/ops';
 import { dropDegenerate, resample } from '../circuit/resample';
 import type { Circuit } from '../circuit/types';
@@ -32,14 +32,19 @@ export const circuitInsertMixin = defineMixin({
         new CircuitModal(this.app, plugin.circuitSession, (c, look) => this.placeCircuit(c, look)).open();
     },
 
-    /** Pen strokes of a circuit's polylines, placed by `at`. */
-    circuitStrokes(pls: Polyline[], at: DrawingPlace, width: number, ink: string, g: string): Stroke[] {
+    /** Pen strokes of a circuit, placed by `at`: wires and labels `width` wide, element symbols thicker. */
+    circuitStrokes(c: Circuit, dots: boolean, at: DrawingPlace, width: number, ink: string, g: string): Stroke[] {
         const strokes: Stroke[] = [];
-        for (const pl of pls) {
-            const pts = resample(pl.map(([x, y]) => [at.ax + (x - at.ox) * at.k, at.ay + (y - at.oy) * at.k] as [number, number]), RESAMPLE_STEP);
-            if (pts.length < 2) continue;
-            strokes.push({ points: pts.map(([x, y]) => this.mkPoint(x, y)), color: ink, width, isHighlighter: false, g });
-        }
+        const parts = circuitParts(c, { dots });
+        const add = (pls: Polyline[], w: number) => {
+            for (const pl of dropDegenerate(pls)) {
+                const pts = resample(pl.map(([x, y]) => [at.ax + (x - at.ox) * at.k, at.ay + (y - at.oy) * at.k] as [number, number]), RESAMPLE_STEP);
+                if (pts.length < 2) continue;
+                strokes.push({ points: pts.map(([x, y]) => this.mkPoint(x, y)), color: ink, width: w, isHighlighter: false, g });
+            }
+        };
+        add(parts.thin, width);
+        add(parts.thick, Math.round(width * SYMBOL_WIDTH * 100) / 100);
         return strokes;
     },
 
@@ -62,7 +67,7 @@ export const circuitInsertMixin = defineMixin({
 
         const width = this.penSizes[look.line] ?? this.penSizes[this.sizeMem.pen];
         const ink = this.noteInk(CIRCUIT_INK);
-        const strokes = this.circuitStrokes(pls, { ox: x0, oy: y0, k, ax: left, ay: top }, width, ink, newId());
+        const strokes = this.circuitStrokes(c, look.dots, { ox: x0, oy: y0, k, ax: left, ay: top }, width, ink, newId());
         if (!strokes.length) return;
         markDrawing(strokes, { type: 'circuit', circuit: cloneCircuit(c), look: { ...look }, ink, width, id: newId(), n: 0, pts: 0 });
 
@@ -87,7 +92,7 @@ export const circuitInsertMixin = defineMixin({
             const pls = dropDegenerate(circuitToPolylines(c, { dots: look.dots }));
             if (!pls.length) return;
             const place = placeLike(plBox(dropDegenerate(circuitToPolylines(src.circuit, { dots: src.look.dots }))), strokesBox(old));
-            const fresh = this.circuitStrokes(pls, place, width, ink, g);
+            const fresh = this.circuitStrokes(c, look.dots, place, width, ink, g);
             if (!fresh.length) return;
             markDrawing(fresh, { type: 'circuit', circuit: cloneCircuit(c), look: { ...look }, ink, width, id: newId(), n: 0, pts: 0 });
             this.replaceDrawing(pageIndex, old, fresh);

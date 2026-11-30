@@ -11,6 +11,8 @@ export const LABEL_SIZE = 16;
  * third of a branch of the starting mesh. The palette icons use the design size.
  */
 export const SYMBOL_SCALE = 1.5;
+/** Element symbols are drawn this much thicker than the wires (labels and junction dots have the wires' width). */
+export const SYMBOL_WIDTH = 1.8;
 
 export function nodeById(c: Circuit, id: string): CircuitNode | undefined { return c.nodes.find(n => n.id === id); }
 export function edgeById(c: Circuit, id: string): CircuitEdge | undefined { return c.edges.find(e => e.id === id); }
@@ -101,11 +103,13 @@ export function degrees(c: Circuit): Map<string, number> {
     return d;
 }
 
-export interface Scene { geoms: Map<string, EdgeGeom>; elLines: Map<string, Polyline[]>; wires: Polyline[]; wireEdge: string[]; dots: CircuitNode[] }
+/** `elLines`: everything of an element (symbol + label, for hit tests); `elSym` / `elLabel`: the same split by line width. */
+export interface Scene { geoms: Map<string, EdgeGeom>; elLines: Map<string, Polyline[]>; elSym: Map<string, Polyline[]>; elLabel: Map<string, Polyline[]>; wires: Polyline[]; wireEdge: string[]; dots: CircuitNode[] }
 
 /** The whole circuit as polylines – the SAME geometry goes to the editor preview and to the note. */
 export function scene(c: Circuit, opts: { dots: boolean }): Scene {
     const geoms = new Map<string, EdgeGeom>(), elLines = new Map<string, Polyline[]>(), wires: Polyline[] = [], wireEdge: string[] = [];
+    const elSym = new Map<string, Polyline[]>(), elLabel = new Map<string, Polyline[]>();
     for (const e of c.edges) {
         const g = edgeGeom(c, e); geoms.set(e.id, g);
         let cur = 0;
@@ -116,22 +120,32 @@ export function scene(c: Circuit, opts: { dots: boolean }): Scene {
         }
         if (g.L > cur + 0.5) { wires.push([at(g, cur), at(g, g.L)]); wireEdge.push(e.id); }
         for (const it of g.items) {
-            const lines = symbolWorld(it, g);
-            const lb = labelLines(it, g);
-            if (lb) lines.push(...lb.lines);
-            elLines.set(it.el.id, lines);
+            const sym = symbolWorld(it, g), lb = labelLines(it, g)?.lines ?? [];
+            elSym.set(it.el.id, sym);
+            elLabel.set(it.el.id, lb);
+            elLines.set(it.el.id, [...sym, ...lb]);
         }
     }
     const deg = degrees(c);
     const dots = opts.dots ? c.nodes.filter(n => (deg.get(n.id) ?? 0) >= 3) : [];
-    return { geoms, elLines, wires, wireEdge, dots };
+    return { geoms, elLines, elSym, elLabel, wires, wireEdge, dots };
+}
+
+/**
+ * The circuit as polylines in two widths: `thin` = wires, labels and junction dots (the pen width), `thick` = element
+ * symbols (SYMBOL_WIDTH times the pen width).
+ */
+export function circuitParts(c: Circuit, opts: { dots: boolean }): { thin: Polyline[]; thick: Polyline[] } {
+    const sc = scene(c, opts);
+    const thin: Polyline[] = [...sc.wires], thick: Polyline[] = [];
+    for (const l of sc.elLabel.values()) thin.push(...l);
+    for (const l of sc.elSym.values()) thick.push(...l);
+    // Junction dot: concentric circles close enough to look filled even with a thin pen.
+    for (const n of sc.dots) { thin.push(circlePts(4, n.x, n.y, 18)); thin.push(circlePts(3, n.x, n.y, 14)); thin.push(circlePts(2, n.x, n.y, 12)); thin.push(circlePts(1.1, n.x, n.y, 8)); thin.push(circlePts(0.4, n.x, n.y, 6)); }
+    return { thin, thick };
 }
 
 export function circuitToPolylines(c: Circuit, opts: { dots: boolean }): Polyline[] {
-    const sc = scene(c, opts);
-    const out: Polyline[] = [...sc.wires];
-    for (const l of sc.elLines.values()) out.push(...l);
-    // Junction dot: concentric circles close enough to look filled even with a thin pen.
-    for (const n of sc.dots) { out.push(circlePts(4, n.x, n.y, 18)); out.push(circlePts(3, n.x, n.y, 14)); out.push(circlePts(2, n.x, n.y, 12)); out.push(circlePts(1.1, n.x, n.y, 8)); out.push(circlePts(0.4, n.x, n.y, 6)); }
-    return out;
+    const p = circuitParts(c, opts);
+    return [...p.thin, ...p.thick];
 }

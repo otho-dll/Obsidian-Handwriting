@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { layoutText, displayLabel } from '../src/circuit/font';
-import { circuitToPolylines, edgeById, edgeGeom, nodeById } from '../src/circuit/geometry';
+import { circuitParts, circuitToPolylines, edgeById, edgeGeom, nodeById, scene } from '../src/circuit/geometry';
 import {
     addEdge, addNode, addWire, arrowDir, changeType, deleteEdges, deleteElement, emptyCircuit, findEl, groupOrigin, insertElement,
     EL_MARGIN, lassoEdges, makeRoom, moveGroup, parallel, rayHitEdge, resolveEnd, settleGroup, splitEdge, startSquare,
@@ -278,4 +278,13 @@ test('a diagonal branch grows along itself', () => {
     const g = edgeGeom(c, e);
     assert.ok(g.L > Math.hypot(100, 100));
     assert.ok(Math.abs(g.d.x - d0.x) < 1e-9 && Math.abs(g.d.y - d0.y) < 1e-9);
+});
+
+test('element symbols are the thick lines; wires, labels and dots the thin ones', () => {
+    const c = startSquare();
+    const r = insertElement(c, c.edges[0].id, 0, 'R', true)!;
+    const sc = scene(c, { dots: true }), p = circuitParts(c, { dots: true });
+    assert.deepEqual(p.thick, sc.elSym.get(r.id));
+    assert.equal(p.thin.length, sc.wires.length + sc.elLabel.get(r.id)!.length);
+    assert.equal(circuitToPolylines(c, { dots: true }).length, p.thin.length + p.thick.length);
 });

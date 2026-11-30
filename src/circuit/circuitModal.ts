@@ -2,7 +2,7 @@ import { App, Menu, Modal, Notice, setIcon } from 'obsidian';
 import { polylinePath, svgEl } from '../svg';
 import { GearPopover, type GearRows } from '../gearPopover';
 import { layoutText, type Polyline } from './font';
-import { canonNormal, edgeById, edgeGeom, nodeById, projOnto, scene, symbolLocal, degrees, type Vec } from './geometry';
+import { canonNormal, edgeById, edgeGeom, nodeById, projOnto, scene, symbolLocal, degrees, SYMBOL_WIDTH, type Vec } from './geometry';
 import {
     addWire, arrowDir, changeType, cloneCircuit, deleteEdges, deleteElement, deleteNode, findEl, groupOrigin, hitTest, insertElement,
     insertIndexAt, lassoEdges, moveElement, moveGroup, parallel, plusSlots, resolveEnd, segDist, settleGroup, settleNode, shiftElement,
@@ -362,10 +362,20 @@ export class CircuitModal extends Modal {
         if (this.sel?.kind === 'multi') for (const eid of this.selEdges()) band(eid, 0.25);
 
         const selId = this.sel?.kind === 'el' ? this.sel.id : null, dragId = this.drag?.type === 'el' ? this.drag.el : null;
-        const ink: Polyline[] = [...sc.wires], hi: Polyline[] = [];
-        for (const [id, l] of sc.elLines) { if (id === selId || id === dragId) hi.push(...l); else ink.push(...l); }
-        svgEl(svg, 'path', { d: pathD(ink), fill: 'none', stroke: INK, 'stroke-width': lw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-        if (hi.length) svgEl(svg, 'path', { d: pathD(hi), fill: 'none', stroke: ACC, 'stroke-width': lw + 0.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: dragId ? 0.35 : 1 });
+        // wires and labels in the pen width, element symbols thicker (as in the note – SYMBOL_WIDTH)
+        const ink: Polyline[] = [...sc.wires], inkSym: Polyline[] = [], hi: Polyline[] = [], hiSym: Polyline[] = [];
+        for (const [id, l] of sc.elSym) {
+            const on = id === selId || id === dragId;
+            (on ? hiSym : inkSym).push(...l);
+            (on ? hi : ink).push(...(sc.elLabel.get(id) ?? []));
+        }
+        const stroke = (pls: Polyline[], color: string, w: number, op = 1) => {
+            if (pls.length) svgEl(svg, 'path', { d: pathD(pls), fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: op });
+        };
+        stroke(ink, INK, lw);
+        stroke(inkSym, INK, lw * SYMBOL_WIDTH);
+        stroke(hi, ACC, lw + 0.4, dragId ? 0.35 : 1);
+        stroke(hiSym, ACC, lw * SYMBOL_WIDTH + 0.4, dragId ? 0.35 : 1);
         for (const n of sc.dots) svgEl(svg, 'circle', { cx: n.x, cy: n.y, r: 1.5 + lw, fill: INK });
         const deg = degrees(S);
         for (const n of S.nodes) {
