@@ -5,7 +5,12 @@ export interface Vec { x: number; y: number }
 export interface EdgeItem { el: CircuitElement; s: number; h: number; c: Vec }
 export interface EdgeGeom { e: CircuitEdge; A: CircuitNode; B: CircuitNode; L: number; d: Vec; n: Vec; items: EdgeItem[] }
 
-export const LABEL_SIZE = 13;
+export const LABEL_SIZE = 16;
+/**
+ * Symbols are drawn this much larger than their design size (symbolLocal, TYPES) – a resistor is 72 × 27 px, about a
+ * third of a branch of the starting mesh. The palette icons use the design size.
+ */
+export const SYMBOL_SCALE = 1.5;
 
 export function nodeById(c: Circuit, id: string): CircuitNode | undefined { return c.nodes.find(n => n.id === id); }
 export function edgeById(c: Circuit, id: string): CircuitEdge | undefined { return c.edges.find(e => e.id === id); }
@@ -47,7 +52,7 @@ export function edgeGeom(c: Circuit, e: CircuitEdge): EdgeGeom {
     const k = e.els.length;
     const items = e.els.map((el, i) => {
         const s = L * (i + 1) / (k + 1);
-        return { el, s, h: TYPES[el.type].h, c: { x: A.x + d.x * s, y: A.y + d.y * s } };
+        return { el, s, h: TYPES[el.type].h * SYMBOL_SCALE, c: { x: A.x + d.x * s, y: A.y + d.y * s } };
     });
     return { e, A, B, L, d, n, items };
 }
@@ -66,13 +71,13 @@ export function canonNormal(d: Vec): Vec {
 }
 
 export function symbolWorld(it: EdgeItem, g: EdgeGeom): Polyline[] {
-    const sym = symbolLocal(it.el.type), f = it.el.flip ? -1 : 1;
-    const tr = ([x, y]: Pt): Pt => { x *= f; return [it.c.x + g.d.x * x + g.n.x * y, it.c.y + g.d.y * x + g.n.y * y]; };
+    const sym = symbolLocal(it.el.type), f = it.el.flip ? -1 : 1, k = SYMBOL_SCALE;
+    const tr = ([x, y]: Pt): Pt => { x *= f * k; y *= k; return [it.c.x + g.d.x * x + g.n.x * y, it.c.y + g.d.y * x + g.n.y * y]; };
     const out = sym.lines.map(l => l.map(tr));
     if (sym.arrow) out.push(...sym.arrow.map(l => l.map(tr)));
     if (sym.letter) {
-        const t = layoutText(sym.letter, 12);
-        out.push(...t.lines.map(l => l.map(([x, y]) => [x + it.c.x - t.width / 2, y + it.c.y + 6] as Pt)));
+        const t = layoutText(sym.letter, 12 * k);
+        out.push(...t.lines.map(l => l.map(([x, y]) => [x + it.c.x - t.width / 2, y + it.c.y + 6 * k] as Pt)));
     }
     return out;
 }
@@ -83,7 +88,7 @@ export function labelLines(it: EdgeItem, g: EdgeGeom): { lines: Polyline[]; box:
     const t = layoutText(displayLabel(it.el.label), size);
     const nn = canonNormal(g.d), sd = it.el.side || 1;
     const nl = { x: nn.x * sd, y: nn.y * sd };
-    const dist = TYPES[it.el.type].w + 7;
+    const dist = TYPES[it.el.type].w * SYMBOL_SCALE + 8;
     const P = { x: it.c.x + nl.x * dist, y: it.c.y + nl.y * dist };
     const left = nl.x > 0.35 ? P.x : nl.x < -0.35 ? P.x - t.width : P.x - t.width / 2;
     const base = nl.y < -0.35 ? P.y : nl.y > 0.35 ? P.y + size : P.y + size / 2;
@@ -127,6 +132,6 @@ export function circuitToPolylines(c: Circuit, opts: { dots: boolean }): Polylin
     const out: Polyline[] = [...sc.wires];
     for (const l of sc.elLines.values()) out.push(...l);
     // Junction dot: concentric circles close enough to look filled even with a thin pen.
-    for (const n of sc.dots) { out.push(circlePts(3, n.x, n.y, 16)); out.push(circlePts(2.1, n.x, n.y, 12)); out.push(circlePts(1.3, n.x, n.y, 10)); out.push(circlePts(0.5, n.x, n.y, 6)); }
+    for (const n of sc.dots) { out.push(circlePts(4, n.x, n.y, 18)); out.push(circlePts(3, n.x, n.y, 14)); out.push(circlePts(2, n.x, n.y, 12)); out.push(circlePts(1.1, n.x, n.y, 8)); out.push(circlePts(0.4, n.x, n.y, 6)); }
     return out;
 }

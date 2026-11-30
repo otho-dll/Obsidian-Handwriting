@@ -219,7 +219,8 @@ last result, and it fades while you write next to it. It shares the history with
 Toolbar button **Circuit**, ⋯ menu or command. Build the skeleton of a schematic in seconds - everything works with a
 pen or a finger, no keyboard needed:
 
-- The editor starts with one square mesh. **Tap a branch** to get **+** buttons (before, between and after its
+- The editor starts with one small square mesh - room for one element on each branch; a branch that gets more grows
+  by itself (the opposite branch with it, so the mesh stays rectangular). **Tap a branch** to get **+** buttons (before, between and after its
   elements) and pick an element: resistor, inductor, capacitor, voltage and current sources, dependent sources,
   ammeter, voltmeter. Faster: tap an element in *Elements* and then tap branches to place it there (tap it again to stop).
 - **Drag from a node or a wire** to draw a new branch (it snaps to the grid, and square or parallel to slanted

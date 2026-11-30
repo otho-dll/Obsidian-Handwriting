@@ -13,6 +13,8 @@ import { DIRECTIONAL, GRID, ORDER, SHEET_H, SHEET_W, TYPES, type Circuit, type E
 const W = SHEET_W, H = SHEET_H, G = GRID;
 /** Zoom limits of the sheet (pinch, wheel, Fit). */
 const ZMIN = 0.5, ZMAX = 3;
+/** Zoom of a new editor: the small starting mesh fills the view, without symbols looking huge. */
+const FIRST_ZOOM = 1.5;
 const INK = '#1f2328', ACC = '#4f6fd8';
 
 /** Options of the editor. `line`: index into the pen sizes (thin / normal / bold); `size`: no longer used (circuits go in at a standard size) – kept so older notes stay valid. */
@@ -201,15 +203,18 @@ export class CircuitModal extends Modal {
         this.vb.w = W / this.zoom;
         this.vb.h = this.vb.w * r.height / r.width;
         this.vb.x = cx - this.vb.w / 2; this.vb.y = cy - this.vb.h / 2;
-        if (!this.fitted) { this.fitted = true; this.fitView(false); }
+        if (!this.fitted) { this.fitted = true; this.fitView(true, FIRST_ZOOM); }
         this.applyViewBox();
     }
     private applyViewBox() {
         const v = this.vb;
         this.svg.setAttribute('viewBox', `${f1(v.x)} ${f1(v.y)} ${f1(v.w)} ${f1(v.h)}`);
     }
-    /** Centers the view on the circuit. `zoomToo`: also zooms so it fills the view (otherwise only zooms out if it doesn't fit). */
-    private fitView(zoomToo: boolean) {
+    /**
+     * Centers the view on the circuit. `zoomToo`: also zooms in so it fills the view, up to `maxZoom` (otherwise only
+     * zooms out if it doesn't fit).
+     */
+    private fitView(zoomToo: boolean, maxZoom = ZMAX) {
         const r = this.svg.getBoundingClientRect();
         if (r.width < 1 || r.height < 1) return;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -218,7 +223,7 @@ export class CircuitModal extends Modal {
         const pad = 70, bw = x1 - x0 + 2 * pad, bh = y1 - y0 + 2 * pad, asp = r.height / r.width;
         // zoom at which the box fits: the view is W/z wide and W/z*asp tall
         const fit = Math.min(W / bw, W * asp / bh);
-        this.zoom = Math.max(ZMIN, Math.min(zoomToo ? Math.min(ZMAX, fit) : 1, fit));
+        this.zoom = Math.max(ZMIN, Math.min(zoomToo ? Math.min(maxZoom, fit) : 1, fit));
         this.vb.w = W / this.zoom; this.vb.h = this.vb.w * asp;
         this.vb.x = (x0 + x1) / 2 - this.vb.w / 2; this.vb.y = (y0 + y1) / 2 - this.vb.h / 2;
         this.applyViewBox();
@@ -231,6 +236,11 @@ export class CircuitModal extends Modal {
         this.zoom = z; this.vb.w = W / z; this.vb.h = this.vb.w * r.height / r.width;
         this.vb.x = px - (cx - r.left) * this.vb.w / r.width; this.vb.y = py - (cy - r.top) * this.vb.h / r.height;
         this.applyViewBox();
+    }
+    /** A branch grew (makeRoom): when the circuit no longer fits in the view, zoom out to show all of it. */
+    private keepInView() {
+        const v = this.vb, pad = 40;
+        if (this.S.nodes.some(n => n.x < v.x + pad || n.y < v.y + pad || n.x > v.x + v.w - pad || n.y > v.y + v.h - pad)) this.fitView(false);
     }
     private bounds() { const v = this.vb; return { x0: v.x, y0: v.y, x1: v.x + v.w, y1: v.y + v.h }; }
 
@@ -280,6 +290,7 @@ export class CircuitModal extends Modal {
         this.commit();
         const el = insertElement(this.S, eid, k, t, this.look.autoNum);
         if (el) this.sel = { kind: 'el', id: el.id };
+        this.keepInView();
         this.render();
         if (this.look.askLabel) this.focusLabel();
     }
@@ -438,7 +449,7 @@ export class CircuitModal extends Modal {
             const typeSel = top.createEl('select', { attr: { 'aria-label': 'Element type' } });
             for (const t of ORDER) typeSel.createEl('option', { text: TYPES[t].name, value: t });
             typeSel.value = el.type;
-            typeSel.onchange = () => { this.commit(); const f = findEl(this.S, s.id); if (f) changeType(this.S, f.el, typeSel.value as ElType, this.look.autoNum); this.render(); this.updateSel(true); };
+            typeSel.onchange = () => { this.commit(); const f = findEl(this.S, s.id); if (f) changeType(this.S, f.el, typeSel.value as ElType, this.look.autoNum); this.keepInView(); this.render(); this.updateSel(true); };
             const lf = top.createEl('input', { type: 'text', cls: 'hw-circuit-label', attr: { placeholder: 'Label, e.g. 10 ohm', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Label' } });
             lf.value = el.label || '';
             lf.addEventListener('focus', () => { this.labelPre = this.snapshot(); });
@@ -729,7 +740,7 @@ export class CircuitModal extends Modal {
             if (!ids.length && d.pts.length >= 3) this.toast('Circle whole branches (both ends) to select them');
         } else if (d.type === 'el') {
             if (!d.target) return;
-            this.commit(); moveElement(S, d.el, d.target.edge, p);
+            this.commit(); moveElement(S, d.el, d.target.edge, p); this.keepInView();
         }
     }
 

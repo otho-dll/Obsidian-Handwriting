@@ -4,7 +4,7 @@ import { layoutText, displayLabel } from '../src/circuit/font';
 import { circuitToPolylines, edgeById, edgeGeom, nodeById } from '../src/circuit/geometry';
 import {
     addEdge, addNode, addWire, arrowDir, changeType, deleteEdges, deleteElement, emptyCircuit, findEl, groupOrigin, insertElement,
-    lassoEdges, moveGroup, parallel, rayHitEdge, resolveEnd, settleGroup, splitEdge, startSquare,
+    EL_MARGIN, lassoEdges, makeRoom, moveGroup, parallel, rayHitEdge, resolveEnd, settleGroup, splitEdge, startSquare,
 } from '../src/circuit/ops';
 import { dropDegenerate, polyLength, resample } from '../src/circuit/resample';
 import type { Circuit } from '../src/circuit/types';
@@ -160,7 +160,7 @@ test('group move merges nodes and drops zero-length branches', () => {
 
 test('lasso selects branches with both ends inside', () => {
     const c = startSquare();
-    const loop: [number, number][] = [[200, 120], [700, 120], [700, 160], [200, 160]];
+    const loop: [number, number][] = [[320, 220], [600, 220], [600, 260], [320, 260]];
     const ids = lassoEdges(c, loop);
     assert.equal(ids.length, 1);
     assert.equal(edgeById(c, ids[0])!.a, c.nodes[0].id);
@@ -229,4 +229,53 @@ test('snapping: the perpendicular of a slanted branch wins over a nearby 45°', 
     const en = resolveEnd(c, { x: st.x + 120 * Math.cos(a), y: st.y + 120 * Math.sin(a) }, st, 1, { angTol: 10 });
     const g = edgeGeom(c, e1), v = { x: en.x - st.x, y: en.y - st.y }, L = Math.hypot(v.x, v.y);
     assert.ok(Math.abs((v.x * g.d.x + v.y * g.d.y) / L) < 1e-3, 'perpendicular, not 45°');
+});
+
+// ---- branches grow when their elements don't fit ----
+const sideOf = (c: Circuit, i: number) => edgeGeom(c, c.edges[i]);   // startSquare: 0 top, 1 right, 2 bottom, 3 left
+
+test('one element fits on every branch of the starting mesh', () => {
+    const c = startSquare();
+    const before = c.nodes.map(n => [n.x, n.y]);
+    for (let i = 0; i < 4; i++) insertElement(c, c.edges[i].id, 0, 'R', true);
+    assert.deepEqual(c.nodes.map(n => [n.x, n.y]), before);
+});
+
+test('a second element lengthens the branch and the opposite one; the mesh stays rectangular and on the grid', () => {
+    const c = startSquare();
+    const top = c.edges[0];
+    insertElement(c, top.id, 0, 'R', true);
+    const L0 = sideOf(c, 0).L;
+    insertElement(c, top.id, 1, 'C', true);
+    const L1 = sideOf(c, 0).L;
+    assert.ok(L1 > L0);
+    assert.equal(sideOf(c, 2).L, L1, 'the bottom branch grows the same');
+    assert.equal(sideOf(c, 1).L, 220, 'the sides keep their length');
+    for (const i of [1, 3]) { const g = sideOf(c, i); assert.equal(g.A.x, g.B.x, 'sides stay vertical'); }
+    for (const n of c.nodes) { assert.equal(n.x % 20, 0); assert.equal(n.y % 20, 0); }
+    // stretched half to each side: the mesh keeps its centre
+    const xs = c.nodes.map(n => n.x);
+    assert.equal((Math.min(...xs) + Math.max(...xs)) / 2, 460);
+});
+
+test('with more elements there is free wire between all symbols', () => {
+    const c = startSquare();
+    const e = c.edges[3];   // a vertical branch
+    for (const t of ['R', 'L', 'E', 'R'] as const) insertElement(c, e.id, 0, t, true);
+    const g = edgeGeom(c, e);
+    const its = [...g.items].sort((a, b) => a.s - b.s);
+    assert.ok(its[0].s - its[0].h >= EL_MARGIN - 0.5);
+    assert.ok(g.L - (its[its.length - 1].s + its[its.length - 1].h) >= EL_MARGIN - 0.5);
+    for (let i = 1; i < its.length; i++) assert.ok(its[i].s - its[i].h - (its[i - 1].s + its[i - 1].h) >= EL_MARGIN - 0.5);
+    assert.equal(makeRoom(c, e.id), false, 'already long enough');
+});
+
+test('a diagonal branch grows along itself', () => {
+    const c = emptyCircuit();
+    const e = addEdge(c, addNode(c, 300, 300), addNode(c, 400, 400));
+    const d0 = edgeGeom(c, e).d;
+    insertElement(c, e.id, 0, 'R', true);
+    const g = edgeGeom(c, e);
+    assert.ok(g.L > Math.hypot(100, 100));
+    assert.ok(Math.abs(g.d.x - d0.x) < 1e-9 && Math.abs(g.d.y - d0.y) < 1e-9);
 });

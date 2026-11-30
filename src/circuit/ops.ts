@@ -14,10 +14,10 @@ export function addEdge(c: Circuit, a: string, b: string, els: CircuitElement[] 
 }
 export function mkEl(c: Circuit, type: ElType, label = ''): CircuitElement { return { id: uid(c, 'x'), type, label, flip: false, side: 1 }; }
 
-/** The editor starts with one square mesh: 4 nodes, 4 branches. */
+/** The editor starts with one small mesh (one element fits on each branch; branches grow with more – makeRoom). */
 export function startSquare(): Circuit {
     const c = emptyCircuit();
-    const a = addNode(c, 220, 140), b = addNode(c, 680, 140), d = addNode(c, 680, 520), e = addNode(c, 220, 520);
+    const a = addNode(c, 340, 240), b = addNode(c, 580, 240), d = addNode(c, 580, 460), e = addNode(c, 340, 460);
     addEdge(c, a, b); addEdge(c, b, d); addEdge(c, e, d); addEdge(c, a, e);
     return c;
 }
@@ -62,7 +62,36 @@ export function insertElement(c: Circuit, eid: string, k: number, type: ElType, 
     const el = mkEl(c, type, autoNum ? autoLabel(c, type) : '');
     e.els.splice(Math.max(0, Math.min(k, e.els.length)), 0, el);
     if (DIRECTIONAL.includes(type)) { const d0 = arrowDir(c, e, el); if (d0 === 'down' || d0 === 'left') el.flip = true; }
+    makeRoom(c, e.id);
     return el;
+}
+
+/** Free wire between two neighbouring symbols, and between a symbol and the end of its branch (px). */
+export const EL_MARGIN = 30;
+
+/**
+ * Makes a branch long enough for its elements (they sit evenly along it): when it is too short, the circuit is
+ * stretched by the missing length (whole grid steps) – half on each side of the branch, like inserting space.
+ * An axis-aligned branch moves every node at or beyond its ends along its direction, so a mesh stays rectangular and
+ * the opposite branch grows with it; a diagonal one moves only its own two ends. Returns true when it stretched.
+ */
+export function makeRoom(c: Circuit, eid: string): boolean {
+    const e = edgeById(c, eid); if (!e || e.els.length === 0) return false;
+    const g = edgeGeom(c, e);
+    const hmax = Math.max(...g.items.map(it => it.h));
+    const need = (e.els.length + 1) * (2 * hmax + EL_MARGIN);
+    if (g.L >= need - 0.5) return false;
+    const half = Math.ceil((need - g.L) / (2 * G)) * G;   // per side, whole grid steps
+    const axis = Math.abs(g.d.x) < 1e-6 || Math.abs(g.d.y) < 1e-6;
+    const A = { x: g.A.x, y: g.A.y };
+    for (const n of c.nodes) {
+        const t = (n.x - A.x) * g.d.x + (n.y - A.y) * g.d.y;
+        const end = axis ? (t >= g.L - 0.5 ? 1 : t <= 0.5 ? -1 : 0) : (n.id === e.b ? 1 : n.id === e.a ? -1 : 0);
+        if (!end) continue;
+        n.x = Math.round((n.x + g.d.x * half * end) * 1e6) / 1e6;
+        n.y = Math.round((n.y + g.d.y * half * end) * 1e6) / 1e6;
+    }
+    return true;
 }
 /** Index for inserting at point p on a branch: number of elements whose center lies before p's projection. */
 export function insertIndexAt(c: Circuit, e: CircuitEdge, p: Vec): number {
@@ -74,6 +103,7 @@ export function changeType(c: Circuit, el: CircuitElement, type: ElType, autoNum
     const relabel = autoNum && isAutoLabel(el);
     el.type = type;
     if (relabel) { el.label = ''; el.label = autoLabel(c, type); }
+    const f = findEl(c, el.id); if (f) makeRoom(c, f.edge.id);
 }
 
 /** Splits a branch at (x, y); elements go to the half they lie on. Returns the new node id. */
@@ -311,9 +341,9 @@ export function parallel(c: Circuit, eid: string, bounds: SheetBounds = DEFAULT_
     };
     for (const sd of [1, -1]) {
         const r = Math.min(railLen(e.a, A, sd) || Infinity, railLen(e.b, B, sd) || Infinity);
-        const Ds = [...(isFinite(r) ? [Math.max(40, Math.round(r / 2 / G) * G)] : []), 80, 100, 120, 160, 60, 200];
+        // (symbols and their labels need about 100 px between two parallel branches)
+        const Ds = [...(isFinite(r) ? [Math.max(100, Math.round(r / 2 / G) * G)] : []), 100, 120, 160, 200, 80];
         for (const D of Ds) {
-            if (D < 40) continue;
             // Axis-aligned branches stay on the grid; diagonal ones are offset exactly along the normal.
             const ax = Math.abs(nn.x) < 1e-6 || Math.abs(nn.y) < 1e-6;
             const ox = ax ? Math.round(nn.x * sd * D / G) * G : nn.x * sd * D, oy = ax ? Math.round(nn.y * sd * D / G) * G : nn.y * sd * D;
@@ -382,6 +412,7 @@ export function moveElement(c: Circuit, elId: string, toEdge: string, p: Vec) {
     const f = findEl(c, elId), te = edgeById(c, toEdge); if (!f || !te) return;
     const el = f.edge.els.splice(f.idx, 1)[0];
     te.els.splice(insertIndexAt(c, te, p), 0, el);
+    makeRoom(c, te.id);
 }
 /** Swaps an element with its neighbor (dir -1 / +1). */
 export function shiftElement(c: Circuit, elId: string, dir: -1 | 1): boolean {
