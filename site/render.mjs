@@ -40,7 +40,7 @@ const icon = (name, cls = '') => ICONS[name] ? `<svg${cls ? ` class="${cls}"` : 
 /**
  * The logo: a handwritten (cursive) "H" in three strokes – top wave and left stem, the diagonal from the bottom loop,
  * the right stem with its exit stroke – on a rounded green square. The same path is in src/settingTab.ts (settings)
- * and docs/banner.svg (README). Also used as favicon.svg.
+ * and .github/assets/banner.svg (README). Also used as favicon.svg.
  */
 export const LOGO_H_PATH = 'M12.4 14.8C14.4 11.2 18.2 10.3 20.7 12.2C22.7 13.8 24.6 13.7 26.1 12.4C26.5 22.5 26 33 24.4 43.5C23.8 48.2 21.7 52.6 18.8 53.2C16.2 53.7 15.4 50.7 17.6 47.9C19.9 45 23.6 43.4 27 41.4C33 35 39.5 25.5 45 15.8C47 12.2 47.2 8.6 44.6 8.6C42 8.6 40.9 11.6 41 15.4C41.3 27 41.7 38.5 42.3 46.8C42.6 51.6 45 54.2 47.7 53C50.2 51.9 51.6 49.2 52.2 46.6';
 export const LOGO_SVG = (size = 28) => `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#4f7552"/><path d="${LOGO_H_PATH}" fill="none" stroke="#fff" stroke-width="3.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

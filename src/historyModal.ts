@@ -108,7 +108,7 @@ export class VersionHistoryModal extends Modal {
         };
     }
 
-    /** Deletes one version and selects the neighbouring one. */
+    /** Deletes one version and selects the neighboring one. */
     private async deleteOne(v: SnapshotInfo) {
         const idx = this.versions.findIndex(x => x.path === v.path);
         await this.view.deleteVersions([v]);

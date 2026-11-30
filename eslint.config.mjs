@@ -24,6 +24,8 @@ export default defineConfig([
         // Node build scripts
         files: ["scripts/**/*.mjs", "eslint.config.mjs"],
         languageOptions: { globals: { ...globals.node } },
+        // they run in Node at build time, never inside Obsidian: Node modules and plain timers are right here
+        rules: { "obsidianmd/no-nodejs-modules": "off", "obsidianmd/prefer-window-timers": "off" },
     },
     {
         // Plain browser script of the website

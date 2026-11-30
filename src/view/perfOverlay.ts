@@ -1,7 +1,7 @@
 import { defineMixin } from './mixin';
 
 /**
- * Performance overlay (Settings → Advanced): a small box in the corner of the note with frame times, long tasks
+ * Performance overlay (Settings → Troubleshooting): a small box in the corner of the note with frame times, long tasks
  * (main thread blocked > 50 ms), zoom, page canvas pixels and the stroke count of the current page.
  * Diagnostics only – it shows which part of a frame is expensive when writing / scrolling lags.
  */

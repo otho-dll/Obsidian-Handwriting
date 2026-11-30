@@ -1,4 +1,3 @@
-import { Platform } from 'obsidian';
 import { PageTemplate } from './templates';
 import { DEFAULT_QUICK_ACTIONS } from './quickActions';
 
@@ -19,7 +18,7 @@ export interface HandwritingSettings {
     continueSeries: boolean;
     /** Old date format setting (migration only). */
     dateFormat?: string;
-    /** Default selection mode: lasso or rectangle. */
+    /** Selection mode last picked in the toolbar (lasso or rectangle); no longer a setting of its own (3.22). */
     selectMode: 'lasso' | 'rect';
 
     /** Pen pressure sensitivity (stroke width depends on pressure). */
@@ -36,27 +35,29 @@ export interface HandwritingSettings {
     middleMousePan: boolean;
     /** Key (KeyboardEvent.code) held while dragging with the left mouse button moves the page ('' = off). */
     panKey: string;
+    /** Key that opens the radial menu at the mouse pointer, e.g. "KeyQ" or "Ctrl+Shift+KeyR" ('' = none). */
+    radialKey: string;
     /** The Hand tool was put into the ⋯ menu once (it is off the toolbar by default). */
     handToolIntro?: boolean;
-    /** Options of the active tool: popups (tap the tool again) or a floating dock under the toolbar. */
-    toolOptionsLayout: 'popup' | 'dock';
     /**
-     * Where the actions that are not on the toolbar live: 'classic' = one ⋯ menu; 'panels' = a "+ Insert" panel and
-     * ⋯ as a panel of tiles in sections.
+     * Options of the active tool: popups (tap the tool again), a floating dock under the toolbar, or the same dock
+     * upright at the edge opposite the pages handle, following the height the pen writes at ('side').
      */
-    menuStyle: 'classic' | 'panels';
+    toolOptionsLayout: 'popup' | 'dock' | 'side';
 
     /** Thin / medium / thick widths (page pixels) of the pen, the highlighter and shapes. */
     penSizes: number[];
     highSizes: number[];
     shapeSizes: number[];
 
-    /** Pen and highlighter colours (5 each). */
+    /** Pen and highlighter colors (5 each). */
     penPalette: string[];
     highlighterPalette: string[];
 
     /** Side of the pages panel. */
     pagesPanelSide: 'right' | 'left';
+    /** A small handle at the edge of the view that opens the pages panel (tap, drag, or a finger swipe from that edge). */
+    pagesPanelHandle: boolean;
     /** Thumbnail columns in the pages panel. */
     pagesPanelColumns: 1 | 2 | 3;
     /** Two pages side by side: never, automatically when a pair fits the view width, or always. */
@@ -68,10 +69,14 @@ export interface HandwritingSettings {
     /** The pages panel button was added to the toolbar (one-time, 3.15). */
     pagesPanelIntro?: boolean;
     circuitIntro?: boolean;
+    /** The pages panel button left the toolbar once the handle came (one-time, 3.22). */
+    pagesHandleIntro?: boolean;
 
-    /** Default page pattern and paper colour (for notes without their own settings). */
+    /** Default page pattern and paper color (for notes without their own settings). */
     defaultTemplate: PageTemplate;
     defaultPaper: string;
+    /** New notes: 'light' (as before) or 'dark' – black paper saved in the note and a white pen. */
+    newNoteStyle: 'light' | 'dark';
 
     /** PDF export resolution (multiplier relative to the on-screen size). */
     pdfScale: 2 | 3 | 4;
@@ -87,9 +92,16 @@ export interface HandwritingSettings {
 
     /**
      * Pen side button. 'swap': a click switches between the current and the previous tool; 'hold': strokes drawn
-     * with the button held use `penHoldTool`; 'radial': a ring of tools, colours and undo around the pen.
+     * with the button held use `penHoldTool`; 'radial': a ring of tools, colors and undo around the pen.
      */
     penButtonAction: 'none' | 'snip' | 'menu' | 'undo' | 'redo' | 'swap' | 'hold' | 'radial';
+    /** Radial menu: the tools / actions on the outer ring (in order, clockwise from the top) and its own colors inside (0–4). */
+    radialItems: string[];
+    radialColors: string[];
+    /** Radial menu size (rings and fields). */
+    radialSize: 'compact' | 'normal' | 'large';
+    /** Colors added with "+" in the Insert solid dialog (its own list – the pen palette is separate). */
+    solidColors: string[];
     /** Tool used while the side button is held ('hold'). */
     penHoldTool: 'pen' | 'lasso' | 'eraser' | 'highlighter';
     /** Tap with two fingers = undo, with three = redo. */
@@ -104,7 +116,7 @@ export interface HandwritingSettings {
     quickActions: string[];
     /** Toolbar buttons moved to the "More" menu (ids from TOOLBAR_ITEMS). */
     toolbarHidden: string[];
-    /** Favourite zoom levels (up to 4) and the zoom notes open at (0 = the last zoom used in the note). */
+    /** Favorite zoom levels (up to 4) and the zoom notes open at (0 = the last zoom used in the note). */
     zoomPresets: number[];
     openZoom: number;
     /** OLED care: dark paper on screen, fading toolbar while writing, pixel shift, dimming when idle. */
@@ -137,7 +149,7 @@ export interface HandwritingSettings {
     /** Space limit for the history of one note (MB). */
     historyMaxMB: number;
 
-    /** Remembered tool settings (thickness, colours). */
+    /** Remembered tool settings (thickness, colors). */
     memory: ToolMemory;
 
     /** Last view position in each note (to return where you stopped). */
@@ -153,12 +165,12 @@ export interface ToolMemory {
     customPen: string[];
     customHigh: string[];
     shapeColor: string;
-    /** Fill colour of new filled shapes ('' = the same as the outline). */
+    /** Fill color of new filled shapes ('' = the same as the outline). */
     shapeFillColor: string;
     customShape: string[];
     shapeType: 'line' | 'rect' | 'ellipse' | 'triangle';
     shapeDash: 'solid' | 'dashed' | 'dotted' | 'dashdot';
-    /** Shape fill: none, solid colour or a light (semi-transparent) fill. */
+    /** Shape fill: none, solid color or a light (semi-transparent) fill. */
     shapeFill: 'none' | 'solid' | 'light';
     /** Outline of rectangles / ellipses / triangles (off = only the fill is drawn). */
     shapeOutline: boolean;
@@ -178,7 +190,7 @@ export function defaultMemory(): ToolMemory {
 export const DEFAULT_PEN_SIZES = [0.5, 1, 2];
 export const DEFAULT_HIGH_SIZES = [15, 25, 35];
 export const DEFAULT_SHAPE_SIZES = [1.5, 3, 5];
-/** Allowed range of the thickness values (Settings → Pen and touch → Thickness). */
+/** Allowed range of the thickness values (Settings → Pen → Thickness). */
 export const SIZE_LIMITS = { pen: [0.1, 20], high: [2, 80], shape: [0.1, 20] } as const;
 
 /** Three ascending widths within [min, max]; anything else falls back to the defaults. */
@@ -194,30 +206,32 @@ export const DEFAULT_SETTINGS: HandwritingSettings = {
     folderLevels: 1,
     folderStyle: 'abbr',
     separator: '-',
-    nameMode: 'folderDate',
-    dateSeparator: '-',
-    dateParts: 'dmy',
+    nameMode: 'date',
+    dateSeparator: '.',
+    dateParts: 'dm',
     continueSeries: true,
     selectMode: 'lasso',
     pressureEnabled: true,
-    pressureSensitivity: 0.7,
+    pressureSensitivity: 0.5,
     palmRejection: 'auto',
-    palmPenTimeout: 600,
+    palmPenTimeout: 450,
     palmContactSize: 40,
     pinchZoom: true,
     middleMousePan: true,
     panKey: 'Space',
-    toolOptionsLayout: 'popup',
-    menuStyle: 'classic',
+    radialKey: 'Shift+KeyR',
+    toolOptionsLayout: 'dock',
     penPalette: [...DEFAULT_PEN_PALETTE],
     highlighterPalette: [...DEFAULT_HIGHLIGHTER_PALETTE],
     pagesPanelSide: 'right',
     pagesPanelColumns: 2,
+    pagesPanelHandle: true,
     twoPageMode: 'off',
     twoPageAlone: 'last',
-    dimInactivePages: true,
+    dimInactivePages: false,
     defaultTemplate: 'dots',
     defaultPaper: '#ffffff',
+    newNoteStyle: 'light',
     pdfScale: 3,
     pdfExportMode: 'ask',
     pdfExportFolder: '',
@@ -225,17 +239,21 @@ export const DEFAULT_SETTINGS: HandwritingSettings = {
     pdfLastKind: 'vault',
     pdfLastDisk: '',
     pdfLastFolder: '',
-    penButtonAction: Platform.isWin ? 'snip' : 'swap',
+    penButtonAction: 'radial',
+    radialItems: ['pen', 'highlighter', 'lasso', 'shape', 'minicalc'],
+    radialColors: ['#000000', '#dc2626', '#2563eb', '#1fb800'],
+    radialSize: 'compact',
+    solidColors: [],
     penHoldTool: 'eraser',
     fingerTapUndo: false,
-    highlighterErase: 'partial',
+    highlighterErase: 'whole',
     longPressMenu: true,
-    longPressMs: 350,
+    longPressMs: 900,
     penSizes: [...DEFAULT_PEN_SIZES],
     highSizes: [...DEFAULT_HIGH_SIZES],
     shapeSizes: [...DEFAULT_SHAPE_SIZES],
     quickActions: [...DEFAULT_QUICK_ACTIONS],
-    toolbarHidden: [],
+    toolbarHidden: ['hand'],
     debugLog: false,
     zoomPresets: [],
     openZoom: 0,
@@ -249,7 +267,7 @@ export const DEFAULT_SETTINGS: HandwritingSettings = {
     perfOverlay: false,
     shapeErase: 'partial',
     attachmentLocation: 'hidden',
-    historyEnabled: true,
+    historyEnabled: false,
     historyInterval: 10,
     historyKeepDays: 30,
     historyMaxMB: 50,

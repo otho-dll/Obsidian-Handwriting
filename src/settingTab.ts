@@ -1,4 +1,4 @@
-import { App, Notice, Platform, PluginSettingTab, Setting, setIcon } from 'obsidian';
+import { App, Menu, Notice, Platform, PluginSettingTab, Setting, setIcon } from 'obsidian';
 import { canUseDisk, pickDiskFolder } from './disk';
 import { canOpenDevTools, toggleDevTools } from './desktop';
 import { PageTemplate, PAGE_TEMPLATES } from './templates';
@@ -8,11 +8,20 @@ import { CONVERTER_FILE, saveConverterScript, copyConverterCommand } from './con
 import { LOGO_FILE } from './constants';
 import { HandwritingSettings, DEFAULT_PEN_PALETTE, DEFAULT_HIGHLIGHTER_PALETTE, DEFAULT_PEN_SIZES, DEFAULT_HIGH_SIZES, DEFAULT_SHAPE_SIZES, SIZE_LIMITS, cleanSizes } from './settings';
 import type HandwritingPlugin from './main';
+import { keyCombo, keyComboLabel } from './keys';
+import { buildRadialRing, radialChoices, radialColorList, radialEntries, radialRingSize, RADIAL_MAX, RADIAL_MIN } from './view/radialMenu';
 
 export class HandwritingSettingTab extends PluginSettingTab {
+    /** The category shown (kept while Obsidian runs). */
+    private category = 'pen';
+    /** Narrow screen: a category page is open (otherwise the list); a redraw (this.display()) keeps it. */
+    private pageOpen = false;
+    /** Groups of the list that are unfolded (kept while Obsidian runs). */
+    private expanded = new Set<string>();
+    private resizeObs: ResizeObserver | null = null;
     constructor(app: App, private plugin: HandwritingPlugin) { super(app, plugin); }
 
-    /** "About" section at the top of the settings: logo (or a fallback icon), name, version, author info. */
+    /** "About": the logo in the middle, under it the name, the version, the description, the AI note and the author. */
     private renderAbout(parent: HTMLElement) {
         const m = this.plugin.manifest;
         const card = parent.createDiv({ cls: 'hw-about' });
@@ -36,43 +45,99 @@ export class HandwritingSettingTab extends PluginSettingTab {
             } catch { placeholder(); }
         })();
         const info = card.createDiv({ cls: 'hw-about-info' });
-        const title = info.createDiv({ cls: 'hw-about-title' });
-        title.createSpan({ text: m.name, cls: 'hw-about-name' });
-        title.createSpan({ text: ` v${m.version}`, cls: 'hw-about-version' });
+        info.createDiv({ text: m.name, cls: 'hw-about-name' });
+        info.createDiv({ text: `Version ${m.version}`, cls: 'hw-about-version' });
         info.createDiv({ cls: 'hw-about-text', text: 'Handwritten notes made with engineering students in mind: circuit diagrams, 3D solids, function plots and a calculator, inserted as ink you can erase and write on – plus PDF import and export and version history.' });
-        info.createDiv({ cls: 'hw-about-text hw-about-ai', text: 'This extension has been made using ClaudeCode under my supervision' });
-        if (m.author) info.createDiv({ cls: 'hw-about-text', text: `Author: ${m.author}` });
+        info.createDiv({ cls: 'hw-about-text hw-about-ai', text: 'This extension has been made using ClaudeCode under my supervision.' });
+        if (m.author) info.createDiv({ cls: 'hw-about-author', text: `Author: ${m.author}` });
     }
 
     display(): void {
         const { containerEl } = this;
         containerEl.empty();
+        containerEl.addClass('hw-settings-wide');   // the list and the page use the whole width (Obsidian / themes limit it)
         const st = this.plugin.settings;
 
-        this.renderAbout(containerEl);
+        // Layout: the categories in a list on the left (with a search field), the chosen category on the right. On a narrow
+        // screen: the list first, a category opens over it with "← Settings".
+        const root = containerEl.createDiv({ cls: 'hw-set' });
+        const nav = root.createDiv({ cls: 'hw-set-nav' });
+        const searchWrap = nav.createDiv({ cls: 'hw-set-search-wrap' });
+        const search = searchWrap.createEl('input', { type: 'search', cls: 'hw-set-search', attr: { placeholder: 'Search settings…', 'aria-label': 'Search settings' } });
+        const clearBtn = searchWrap.createEl('button', { cls: 'hw-set-search-clear', attr: { 'aria-label': 'Clear the search', title: 'Clear the search' } });
+        setIcon(clearBtn, 'x');
+        const list = nav.createDiv({ cls: 'hw-set-list' });
+        const pane = root.createDiv({ cls: 'hw-set-pane' });
+        const back = pane.createEl('button', { cls: 'hw-set-back', text: '← Settings' });
+        const noMatch = pane.createDiv({ cls: 'hw-set-nomatch', text: 'No settings match.' });
+        const pages = new Map<string, { page: HTMLElement; item: HTMLElement; title: string }>();
+        const advOf = new Map<HTMLElement, HTMLElement>();
+        /** The groups of the list: a click unfolds their pages under them. */
+        const groups = new Map<string, { wrap: HTMLElement; subs: HTMLElement }>();
+        const groupOf = new Map<string, string>();
+        const group = (id: string, title: string, icon: string) => {
+            const wrap = list.createDiv({ cls: 'hw-set-group' });
+            const head = wrap.createEl('button', { cls: 'hw-set-item hw-set-group-head', attr: { 'aria-expanded': 'false' } });
+            setIcon(head.createSpan({ cls: 'hw-set-icon' }), icon);
+            head.createSpan({ text: title });
+            setIcon(head.createSpan({ cls: 'hw-set-chevron' }), 'chevron-right');
+            const subs = wrap.createDiv({ cls: 'hw-set-subitems' });
+            const setOpen = (open: boolean) => {
+                wrap.toggleClass('is-expanded', open);
+                head.setAttribute('aria-expanded', String(open));
+                if (open) this.expanded.add(id); else this.expanded.delete(id);
+            };
+            head.onclick = () => setOpen(!wrap.hasClass('is-expanded'));
+            groups.set(id, { wrap, subs });
+            setOpen(this.expanded.has(id));
+        };
+        group('tools', 'Tools', 'pen-tool');
+        group('controls', 'Controls', 'hand');
+        group('appearance', 'Appearance', 'layout-template');
+        group('files', 'Files', 'folder');
+        const show = (id: string) => {
+            if (id === 'files') id = 'export';   // the page of earlier versions
+            if (!pages.has(id)) id = 'pen';
+            const g = groupOf.get(id);
+            if (g) { const gr = groups.get(g); gr?.wrap.addClass('is-expanded'); this.expanded.add(g); gr?.wrap.querySelector('.hw-set-group-head')?.setAttribute('aria-expanded', 'true'); }
+            this.category = id;
+            for (const [k, v] of pages) { v.page.toggle(k === id); v.item.toggleClass('is-active', k === id); }
+            root.addClass('is-open');
+            this.pageOpen = true;
+            pane.scrollTop = 0;
+        };
+        back.onclick = () => { root.removeClass('is-open'); this.pageOpen = false; };
+        /**
+         * A category: its entry in the list (under its group) and its page; returns the page body (`adv(body)` = its
+         * Advanced part).
+         */
+        const category = (id: string, title: string, icon: string, inGroup?: string) => {
+            const host = (inGroup && groups.get(inGroup)?.subs) || list;
+            if (inGroup) groupOf.set(id, inGroup);
+            const item = host.createEl('button', { cls: inGroup ? 'hw-set-item hw-set-subitem' : 'hw-set-item' });
+            setIcon(item.createSpan({ cls: 'hw-set-icon' }), icon);
+            item.createSpan({ text: title });
+            item.onclick = () => show(id);
+            const page = pane.createDiv({ cls: 'hw-set-page' });
+            new Setting(page).setName(title).setHeading().settingEl.addClass('hw-set-heading');
+            const body = page.createDiv({ cls: 'hw-set-body' });
+            // rarely needed settings: folded at the bottom of the page
+            const det = page.createEl('details', { cls: 'hw-set-adv' });
+            det.createEl('summary', { text: 'Advanced' });
+            advOf.set(body, det.createDiv({ cls: 'hw-set-body' }));
+            pages.set(id, { page, item, title });
+            return body;
+        };
+        const adv = (body: HTMLElement) => advOf.get(body) ?? body;
 
-        // Each section: a heading with an icon in the accent colour (folded except the first).
-        const SECTION_ICONS: Record<string, string> = {
-            'Pen and touch': 'pen-tool', 'Colors': 'palette', 'Pages and view': 'book-open', 'Toolbar': 'panel-top',
-            'Files and export': 'file-output', 'Version history': 'history', 'Performance': 'gauge', 'OLED care': 'monitor', 'Advanced': 'wrench',
-        };
-        const section = (title: string, open: boolean) => {
-            const d = containerEl.createEl('details', { cls: 'hw-set-section' });
-            if (open) d.setAttribute('open', '');
-            const sum = d.createEl('summary');
-            const ic = sum.createSpan({ cls: 'hw-set-icon' });
-            if (SECTION_ICONS[title]) setIcon(ic, SECTION_ICONS[title]);
-            sum.createSpan({ cls: 'hw-set-title', text: title });
-            return d.createDiv({ cls: 'hw-set-body' });
-        };
         {
-            const c = section('Pen and touch', true);
+            let c = category('pen', 'Pen', 'pen-tool', 'tools');
             new Setting(c).setName('Pen pressure').setHeading().settingEl.addClass('hw-set-sub');
             new Setting(c)
                 .setName('Pressure sensitivity')
                 .setDesc('Stroke width follows the pen pressure (pens only; the mouse draws with a constant width). Highlighter and shapes keep a constant width.')
                 .addToggle(t => t.setValue(st.pressureEnabled).onChange(async (v) => { st.pressureEnabled = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
-            new Setting(c)
+            new Setting(adv(c))
                 .setName('Sensitivity strength')
                 .setDesc('How strongly pressure changes the width (0% = no effect, 100% = from hairline to double width).')
                 .addSlider(sl => sl.setLimits(0, 100, 5).setValue(Math.round(st.pressureSensitivity * 100))
@@ -116,6 +181,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
             sizeRow('Highlighter thickness', 'highSizes', DEFAULT_HIGH_SIZES, SIZE_LIMITS.high, 1);
             sizeRow('Shape thickness', 'shapeSizes', DEFAULT_SHAPE_SIZES, SIZE_LIMITS.shape, 0.5);
 
+            c = category('touch', 'Touch and palm', 'hand', 'controls');
             new Setting(c).setName('Palm rejection').setHeading().settingEl.addClass('hw-set-sub');
             new Setting(c)
                 .setName('Mode')
@@ -126,16 +192,17 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .addOption('strict', 'Strict (touch disabled)')
                     .setValue(st.palmRejection)
                     .onChange(async (v) => { st.palmRejection = v as HandwritingSettings['palmRejection']; await this.plugin.saveSettings(); }));
-            new Setting(c)
+            new Setting(adv(c))
                 .setName('Ignore touch after pen activity (ms)')
                 .setDesc('Auto mode: how long touch stays ignored after the pen leaves the screen or lifts.')
                 .addSlider(sl => sl.setLimits(0, 2000, 50).setValue(st.palmPenTimeout)
                     .onChange(async (v) => { st.palmPenTimeout = v; await this.plugin.saveSettings(); }));
-            new Setting(c)
+            new Setting(adv(c))
                 .setName('Palm contact size (px)')
                 .setDesc('Auto mode: touches wider than this are treated as a palm. 0 disables the check (some devices report wrong sizes).')
                 .addSlider(sl => sl.setLimits(0, 120, 5).setValue(st.palmContactSize)
                     .onChange(async (v) => { st.palmContactSize = v; await this.plugin.saveSettings(); }));
+            new Setting(c).setName('Gestures').setHeading().settingEl.addClass('hw-set-sub');
             new Setting(c)
                 .setName('Pinch to zoom')
                 .setDesc('Zoom with two fingers. Zooming starts only after a clear pinch, never while three or more fingers (a resting hand) touch the screen, and not while the pen is near the screen. Turn it off if your hand still zooms the page by accident.')
@@ -151,13 +218,13 @@ export class HandwritingSettingTab extends PluginSettingTab {
                 .setDesc('A quick tap with two fingers undoes, with three fingers redoes. Ignored while the pen is near the screen and for touches palm rejection ignores.')
                 .addToggle(t => t.setValue(st.fingerTapUndo).onChange(async (v) => { st.fingerTapUndo = v; await this.plugin.saveSettings(); }));
 
-            new Setting(c)
+            new Setting(adv(c))
                 .setName('Long-press delay')
                 .setDesc('How long to hold a finger (in milliseconds) before the menu opens. Shorter = faster, but a resting hand may trigger it more easily.')
                 .addSlider(sl => sl.setLimits(200, 1000, 50).setValue(st.longPressMs)
                     .onChange(async (v) => { st.longPressMs = v; await this.plugin.saveSettings(); }));
 
-            new Setting(c).setName('Mouse').setHeading().settingEl.addClass('hw-set-sub');
+            c = category('mouse', 'Mouse and keyboard', 'mouse', 'tools');
             new Setting(c)
                 .setName('Middle button moves the page')
                 .setDesc('Hold the mouse wheel (middle button) and drag to move the note. The wheel scrolls, Shift + wheel scrolls sideways, Ctrl + wheel zooms.')
@@ -166,24 +233,28 @@ export class HandwritingSettingTab extends PluginSettingTab {
                 : code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^(Alt|Control|Shift|Meta)(Left|Right)$/, '$2 $1');
             const panKeySetting = new Setting(c)
                 .setName('Hold a key and drag to move the page')
-                .setDesc('While this key is held, dragging with the left mouse button moves the note instead of drawing. The Hand tool (Settings → Toolbar) does the same without a key.');
+                .setDesc('While this key is held, dragging with the left mouse button moves the note instead of drawing. The Hand tool (Appearance → Toolbar) does the same without a key.');
             const keyLabel = panKeySetting.controlEl.createSpan({ cls: 'hw-key-label' });
             const showKey = () => { keyLabel.setText(keyName(st.panKey)); };
             showKey();
+            // recording a key: on the window, before Obsidian's own key handling (the settings dialog takes keys too)
+            const recWin = () => this.containerEl.ownerDocument.defaultView ?? window;
             let recording: ((e: KeyboardEvent) => void) | null = null;
-            const stopRecording = () => { if (recording) { activeDocument.removeEventListener('keydown', recording, true); recording = null; } };
+            const stopRecording = () => { if (recording) { recWin().removeEventListener('keydown', recording, true); recording = null; } };
             panKeySetting.addButton(b => b.setButtonText('Change…').onClick(() => {
                 stopRecording();
                 keyLabel.setText('Press a key… (Esc cancels)');
+                b.buttonEl.focus();   // not a text field: the key must not be typed anywhere
                 recording = (e: KeyboardEvent) => {
+                    if (e.isComposing) return;
                     e.preventDefault();
-                    e.stopPropagation();
+                    e.stopImmediatePropagation();
                     const code = e.code;
                     stopRecording();
                     if (code !== 'Escape' && code) { st.panKey = code; void this.plugin.saveSettings(); }
                     showKey();
                 };
-                activeDocument.addEventListener('keydown', recording, true);
+                recWin().addEventListener('keydown', recording, true);
             }));
             panKeySetting.addButton(b => b.setButtonText('Turn off').onClick(async () => {
                 stopRecording();
@@ -192,10 +263,44 @@ export class HandwritingSettingTab extends PluginSettingTab {
                 await this.plugin.saveSettings();
             }));
 
-            new Setting(c).setName('Pen button').setHeading().settingEl.addClass('hw-set-sub');
+            // the radial menu without a pen: a key of its own (over a note – no need to click it first)
+            const radialKeySetting = new Setting(c)
+                .setName('Radial menu key')
+                .setDesc('Click Change…, press the key (optionally with Ctrl/Alt/Shift). Then press it over a note to open the menu at the pointer. Click a field to pick it; Esc closes the menu.');
+            const rkLabel = radialKeySetting.controlEl.createSpan({ cls: 'hw-key-label' });
+            const showRk = () => { rkLabel.setText(keyComboLabel(st.radialKey)); };
+            showRk();
+            let rkRec: ((e: KeyboardEvent) => void) | null = null;
+            const stopRk = () => { if (rkRec) { recWin().removeEventListener('keydown', rkRec, true); rkRec = null; } };
+            radialKeySetting.addButton(b => b.setButtonText('Change…').onClick(() => {
+                stopRk();
+                rkLabel.setText('Press a key… (Esc cancels)');
+                b.buttonEl.focus();
+                rkRec = (e: KeyboardEvent) => {
+                    if (e.isComposing) return;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (e.code === 'Escape') { stopRk(); showRk(); return; }
+                    const combo = keyCombo(e);
+                    if (!combo) return;   // a modifier alone: wait for the key
+                    stopRk();
+                    st.radialKey = combo;
+                    void this.plugin.saveSettings();
+                    showRk();
+                };
+                recWin().addEventListener('keydown', rkRec, true);
+            }));
+            radialKeySetting.addButton(b => b.setButtonText('Turn off').onClick(async () => {
+                stopRk();
+                st.radialKey = '';
+                showRk();
+                await this.plugin.saveSettings();
+            }));
+
+            c = category('penbutton', 'Pen button and radial menu', 'pointer', 'controls');
             new Setting(c)
                 .setName('Pen side button')
-                .setDesc('Action of the barrel button on the stylus. Switch: a click toggles between the current and the previous tool (e.g. Shapes and Pen). Radial menu: tools, recent colours and undo in a ring around the pen – tap one, or keep the pen down and slide towards it. Snipping Tool works on Windows only.')
+                .setDesc('Action of the barrel button on the stylus. Switch: a click toggles between the current and the previous tool (e.g. Shapes and Pen). Radial menu: tools and colors in a ring around the pen – tap one, or keep the pen down and slide towards it. Snipping Tool works on Windows only. The button works when you press it with the pen tip on the screen (hold it and tap). Most pens send nothing while the pen hovers or in the middle of a stroke – for that, use the radial menu key (Tools → Mouse and keyboard).')
                 .addDropdown(d => d
                     .addOption('snip', 'Screenshot (Snipping Tool)')
                     .addOption('menu', 'Page menu')
@@ -218,19 +323,58 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .setValue(st.penHoldTool)
                     .onChange(async (v) => { st.penHoldTool = v as HandwritingSettings['penHoldTool']; await this.plugin.saveSettings(); }));
             holdTool.settingEl.toggle(st.penButtonAction === 'hold');
-            new Setting(c).setName('Selection').setHeading().settingEl.addClass('hw-set-sub');
-            new Setting(c)
-                .setName('Default selection mode')
-                .setDesc('You can also switch it in the toolbar: click the selection tool while it is active.')
-                .addDropdown(d => d
-                    .addOption('lasso', 'Lasso (freehand loop)')
-                    .addOption('rect', 'Rectangle')
-                    .setValue(st.selectMode)
-                    .onChange(async (v) => { st.selectMode = v as HandwritingSettings['selectMode']; await this.plugin.saveSettings(); }));
 
+            // the radial menu: the ring itself, edited in place – × removes, + adds, drag moves, tap a color to change it
+            new Setting(c).setName('Radial menu').setHeading().settingEl.addClass('hw-set-sub');
+            c.createEl('p', { cls: 'setting-item-description hw-set-note', text: `Opens with the pen's side button (choose "Radial menu at the pen" above) or at the mouse pointer with the radial menu key (Tools → Mouse and keyboard). Below is the ring: × removes a field, + adds one, drag a tool round the ring to move it, tap a color to change it. ${RADIAL_MIN}–${RADIAL_MAX} tools; 0–4 colors of its own (not the toolbar's).` });
+            new Setting(c)
+                .setName('Radial menu size')
+                .setDesc('How big the ring is around the pen / pointer.')
+                .addDropdown(d => d
+                    .addOption('compact', 'Compact')
+                    .addOption('normal', 'Normal')
+                    .addOption('large', 'Large')
+                    .setValue(st.radialSize)
+                    .onChange(async (v) => { st.radialSize = v as HandwritingSettings['radialSize']; renderRadial(); await this.plugin.saveSettings(); }));
+            const rPrev = c.createDiv({ cls: 'hw-radial-edit' }).createDiv({ cls: 'hw-radial-preview' });
+            const renderRadial = () => {
+                rPrev.empty();
+                rPrev.style.width = rPrev.style.height = `${radialRingSize(st.radialSize, true)}px`;
+                const all = radialChoices().filter(a => !(a.id === 'screenshot' && !Platform.isWin));
+                const ids = st.radialItems.filter(id => all.some(a => a.id === id));
+                const colors = radialColorList(st.radialColors);
+                const saveItems = (next: string[]) => { st.radialItems = next; renderRadial(); void this.plugin.saveSettings(); };
+                const saveColors = (next: string[]) => { st.radialColors = next; renderRadial(); void this.plugin.saveSettings(); };
+                buildRadialRing(rPrev.createDiv(), radialEntries(ids), colors.map(col => ({ label: col, color: col })), {
+                    canRemove: ids.length > RADIAL_MIN,
+                    canAdd: ids.length < RADIAL_MAX,
+                    canAddColor: colors.length < 4,
+                    onRemove: (k) => saveItems(ids.filter((_, x) => x !== k)),
+                    onMove: (from, to) => { const arr = [...ids]; const [m] = arr.splice(from, 1); arr.splice(to, 0, m); saveItems(arr); },
+                    onColor: (k, col) => { const next = [...colors]; next[k] = col; saveColors(next); },
+                    onRemoveColor: (k) => saveColors(colors.filter((_, x) => x !== k)),
+                    onAddColor: () => saveColors([...colors, '#808080']),
+                    onAdd: (ev) => {
+                        // what can be added, in groups; already on the ring – grayed out
+                        const menu = new Menu();
+                        let group = '';
+                        for (const a of all) {
+                            if (a.group !== group) { if (group) menu.addSeparator(); group = a.group; }
+                            const on = ids.includes(a.id);
+                            menu.addItem(it => {
+                                it.setTitle(a.label.replace(/\s*\(.*\)\s*$/, '') + (a.id === 'minicalc' ? ' (mini)' : '')).setDisabled(on);
+                                if (on) it.setChecked(true);
+                                it.onClick(() => saveItems([...ids, a.id]));
+                            });
+                        }
+                        menu.showAtMouseEvent(ev);
+                    },
+                }, st.radialSize);
+            };
+            renderRadial();
         }
         {
-            const c = section('Colors', false);
+            const c = category('colors', 'Colors', 'palette', 'tools');
             const paletteRow = (name: string, desc: string, key: 'penPalette' | 'highlighterPalette', defaults: string[]) => {
                 const setting = new Setting(c).setName(name).setDesc(desc);
                 for (let i = 0; i < 5; i++) {
@@ -252,8 +396,17 @@ export class HandwritingSettingTab extends PluginSettingTab {
 
         }
         {
-            const c = section('Pages and view', false);
+            const c = category('pages', 'Pages', 'book-open', 'appearance');
+            const v = category('view', 'View', 'eye', 'appearance');
             new Setting(c).setName('Page style').setHeading().settingEl.addClass('hw-set-sub');
+            new Setting(c)
+                .setName('New notes')
+                .setDesc('Light: white pages and a black pen. Dark: black pages and a white pen – the note itself is dark, so it also exports to PDF with black pages. An existing note can be switched in its Page style menu.')
+                .addDropdown(d => d
+                    .addOption('light', 'Light (white page, black pen)')
+                    .addOption('dark', 'Dark (black page, white pen)')
+                    .setValue(st.newNoteStyle)
+                    .onChange(async (v) => { st.newNoteStyle = v as HandwritingSettings['newNoteStyle']; await this.plugin.saveSettings(); }));
             new Setting(c)
                 .setName('Default page pattern')
                 .setDesc('Used by notes that have no pattern of their own. Change a single note or page from the toolbar menu (⋯ → Pages and style).')
@@ -265,37 +418,38 @@ export class HandwritingSettingTab extends PluginSettingTab {
                 .setName('Default paper color')
                 .addColorPicker(c => c.setValue(st.defaultPaper).onChange(async (v) => { st.defaultPaper = v.toLowerCase(); await this.plugin.saveSettings(); this.plugin.refreshViews(); }))
                 .addExtraButton(b => b.setIcon('reset').setTooltip('White').onClick(async () => { st.defaultPaper = '#ffffff'; await this.plugin.saveSettings(); this.plugin.refreshViews(); this.display(); }));
-            new Setting(c)
+            new Setting(v)
                 .setName('Dark pages on screen')
-                .setDesc('Shows light pages dark with light ink (colours keep their hue) – easier on the eyes at night and in a dark theme, and it saves battery on OLED screens. Only the display changes: the note, its colours and PDF exports stay as they are.')
+                .setDesc('Shows light pages dark with light ink (colors keep their hue) – easier on the eyes at night and in a dark theme, and it saves battery on OLED screens. Only the display changes: the note, its colors and PDF exports stay as they are. Dark notes (Page style → New notes, or the Light / Dark switch in a note) are dark either way.')
                 .addToggle(t => t.setValue(st.oledDarkPaper).onChange(async (v) => { st.oledDarkPaper = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
 
-            new Setting(c).setName('Zoom').setHeading().settingEl.addClass('hw-set-sub');
-            new Setting(c)
-                .setName('Favourite zoom levels')
+            new Setting(v).setName('Zoom').setHeading().settingEl.addClass('hw-set-sub');
+            new Setting(v)
+                .setName('Favorite zoom levels')
                 .setDesc(st.zoomPresets.length
                     ? `Saved: ${st.zoomPresets.map(z => Math.round(z * 100) + '%').join(', ')}. Add or remove them in the zoom panel (the button with the current zoom on the toolbar).`
                     : 'None yet. Tap the button with the current zoom on the toolbar and choose “+ Save” to keep the zoom you like to write at.')
                 .addExtraButton(b => b.setIcon('trash').setTooltip('Remove all').onClick(async () => { st.zoomPresets = []; st.openZoom = 0; await this.plugin.saveSettings(); this.display(); }));
-            new Setting(c)
+            new Setting(v)
                 .setName('Zoom when opening a note')
-                .setDesc('Notes always open where you left off. Choose whether they also keep the zoom you last used in them, or open at one of your favourite zoom levels.')
+                .setDesc('Notes always open where you left off. Choose whether they also keep the zoom you last used in them, or open at one of your favorite zoom levels.')
                 .addDropdown(d => {
                     d.addOption('0', 'Last zoom used in the note');
                     for (const z of st.zoomPresets) d.addOption(String(z), `${Math.round(z * 100)}%`);
                     d.setValue(String(st.openZoom)).onChange(async (v) => { st.openZoom = Number(v); await this.plugin.saveSettings(); });
                 });
 
-            new Setting(c)
+            new Setting(v).setName('Layout').setHeading().settingEl.addClass('hw-set-sub');
+            new Setting(v)
                 .setName('Two pages side by side')
-                .setDesc('Show pages in pairs (1-2, 3-4, …) like an open notebook. Auto: pairs appear when you zoom out far enough for two pages to fit the view, and go back to one column when you zoom in. Only pages of the same orientation are paired; an endless page or a page without a partner sits alone, centred. To show just two chosen pages side by side, right-click a page → Show beside next page.')
+                .setDesc('Show pages in pairs (1-2, 3-4, …) like an open notebook. Auto: pairs appear when you zoom out far enough for two pages to fit the view, and go back to one column when you zoom in. Only pages of the same orientation are paired; an endless page or a page without a partner sits alone, centered. To show just two chosen pages side by side, right-click a page → Show beside next page.')
                 .addDropdown(d => d
                     .addOption('off', 'Off (one column)')
                     .addOption('auto', 'Auto (when two pages fit)')
                     .addOption('always', 'Always')
                     .setValue(st.twoPageMode)
                     .onChange(async (v) => { st.twoPageMode = v as HandwritingSettings['twoPageMode']; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
-            new Setting(c)
+            new Setting(adv(v))
                 .setName('Odd number of pages')
                 .setDesc('Which page sits alone when the note has an odd number of pages: the last one (1-2, 3-4, 5) or the first one, like an open book (1 | 2-3 | 4-5). With an even number all pages are in pairs.')
                 .addDropdown(d => d
@@ -304,12 +458,12 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .setValue(st.twoPageAlone)
                     .onChange(async (v) => { st.twoPageAlone = v as HandwritingSettings['twoPageAlone']; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
 
-            new Setting(c)
+            new Setting(v)
                 .setName('Dim other pages')
                 .setDesc('Pages other than the current one are slightly darker, so the page you write on stands out. The current page keeps its accent frame either way.')
                 .addToggle(t => t.setValue(st.dimInactivePages).onChange(async (v) => { st.dimInactivePages = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
 
-            new Setting(c).setName('Page navigation').setHeading().settingEl.addClass('hw-set-sub');
+            new Setting(c).setName('Pages panel').setHeading().settingEl.addClass('hw-set-sub');
             new Setting(c)
                 .setName('Pages panel side')
                 .setDesc('Where the pages panel (thumbnails, adding / moving / deleting pages, page style) opens. On a phone it slides up from the bottom.')
@@ -319,6 +473,10 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .setValue(st.pagesPanelSide)
                     .onChange(async (v) => { st.pagesPanelSide = v as HandwritingSettings['pagesPanelSide']; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
             new Setting(c)
+                .setName('Pages panel handle')
+                .setDesc('A small handle at the edge of the page view, on the side of the pages panel: tap it or drag it inwards to open the panel. A finger swipe in from that edge works too. On a narrow screen it sits at the bottom edge. It fades while you write.')
+                .addToggle(t => t.setValue(st.pagesPanelHandle !== false).onChange(async (v) => { st.pagesPanelHandle = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
+            new Setting(adv(c))
                 .setName('Pages panel columns')
                 .setDesc('How many thumbnails sit side by side in the pages panel (the panel gets wider with more columns). On a phone it always shows three.')
                 .addDropdown(d => d
@@ -330,25 +488,18 @@ export class HandwritingSettingTab extends PluginSettingTab {
 
         }
         {
-            const c = section('Toolbar', false);
-            c.createEl('p', { cls: 'setting-item-description hw-set-note', text: 'Decide what sits on the toolbar. Anything you turn off here moves into the "More" (⋯) menu, so it is still one tap away. The pen and the colours always stay on the toolbar; tap a tool again for its thickness and options.' });
+            const c = category('toolbar', 'Toolbar', 'panel-top', 'appearance');
+            c.createEl('p', { cls: 'setting-item-description hw-set-note', text: 'Decide what sits on the toolbar. Anything you turn off here moves into the "More" (⋯) menu, so it is still one tap away. The pen and the colors always stay on the toolbar; tap a tool again for its thickness and options.' });
             const save = async () => { await this.plugin.saveSettings(); this.plugin.refreshViews(); };
             new Setting(c)
                 .setName('Tool options')
-                .setDesc('Popups: tap the active tool again to open its thickness, opacity and other options. Dock: the options of the active tool (thickness, opacity, colours, shape and eraser options) are always shown in a floating bar under the toolbar – tap the active tool again to hide or show it.')
+                .setDesc('Popups: tap the active tool again to open its thickness, opacity and other options. Dock: the options of the active tool (thickness, opacity, colors, shape and eraser options) are always shown in a floating bar under the toolbar – tap the active tool again to hide or show it. Side dock: the same bar stands upright at the edge opposite the pages handle and follows the height you write at, so the pen has the shortest way to it (in narrow windows it falls back to the dock under the toolbar).')
                 .addDropdown(d => d
                     .addOption('popup', 'Popups (tap the tool again)')
                     .addOption('dock', 'Dock under the toolbar')
+                    .addOption('side', 'Side dock (opposite the pages handle)')
                     .setValue(st.toolOptionsLayout)
                     .onChange(async (v) => { st.toolOptionsLayout = v as HandwritingSettings['toolOptionsLayout']; await save(); }));
-            new Setting(c)
-                .setName('Menu style')
-                .setDesc('Where everything that is not on the toolbar lives. Classic: one ⋯ menu. Insert button and panels: a + button with large tiles for images, plots, circuits and PDFs, and ⋯ as a panel with View, File and Pen sections.')
-                .addDropdown(d => d
-                    .addOption('classic', 'Classic menu (⋯)')
-                    .addOption('panels', 'Insert button and panels')
-                    .setValue(st.menuStyle)
-                    .onChange(async (v) => { st.menuStyle = v as HandwritingSettings['menuStyle']; await save(); }));
             // Tools: chips that are on (on the toolbar) or off (in the ⋯ menu).
             new Setting(c).setName('Tools').setHeading().settingEl.addClass('hw-set-sub');
             c.createEl('p', { cls: 'setting-item-description', text: 'Tap a tool to show or hide it on the toolbar.' });
@@ -416,7 +567,8 @@ export class HandwritingSettingTab extends PluginSettingTab {
             renderQuick();
         }
         {
-            const c = section('Files and export', false);
+            const c = category('export', 'Export and import', 'file-output', 'files');
+            const nm = category('naming', 'Naming scheme', 'file-pen-line', 'files');
             new Setting(c)
                 .setName('Where to keep pasted images and PDF pages')
                 .setDesc('Hidden folder: every note gets its own hidden folder next to it (".Note name.hnote-data") with its images, PDF pages and version history – the note and this folder together contain everything, and the folder follows the note when you rename, move or delete it. To move images of older notes there, run the command "Move images of the current note into its hidden folder". Note: some sync services – for example Obsidian Sync – may skip hidden folders; if images do not appear on your other devices, choose the attachment folder.')
@@ -433,7 +585,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                 .addButton(b => b.setButtonText(`Save ${CONVERTER_FILE}`).onClick(() => { void saveConverterScript(this.app); }))
                 .addButton(b => b.setButtonText('Copy command for the whole vault').onClick(() => { void copyConverterCommand(this.app, null); }));
 
-            new Setting(c).setName('New note naming').setHeading().settingEl.addClass('hw-set-sub');
+            nm.createEl('p', { cls: 'setting-item-description hw-set-note', text: 'How a new note is named when you create it from the file menu or the command.' });
 
             const dynamic: { setting: Setting; show: () => boolean }[] = [];
             const updateVisibility = () => { for (const d of dynamic) d.setting.settingEl.toggle(d.show()); };
@@ -442,7 +594,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
             const withDate = () => st.nameMode !== 'folder';
 
             // 1. The name scheme first, then only the options that fit it.
-            new Setting(c)
+            new Setting(nm)
                 .setName('Name scheme')
                 .setDesc('What a new note is called. A number (001, 002…) is added only when a note with the same name already exists.')
                 .addDropdown(d => d
@@ -452,14 +604,14 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .setValue(st.nameMode)
                     .onChange(async (v) => { st.nameMode = v as HandwritingSettings['nameMode']; await changed(); }));
 
-            new Setting(c)
+            new Setting(nm)
                 .setName('Continue numbered names in the folder')
                 .setDesc('When the folder already has numbered notes (e.g. Exercise 1, Exercise 2), a new note gets the next number (Exercise 3) instead of a name from the scheme. Notes named by the scheme don\'t count.')
                 .addToggle(t => t
                     .setValue(st.continueSeries)
                     .onChange(async (v) => { st.continueSeries = v; await this.plugin.saveSettings(); }));
 
-            const preview = c.createEl('p', { cls: 'setting-item-description hw-name-preview' });
+            const preview = nm.createEl('p', { cls: 'setting-item-description hw-name-preview' });
             const sample = 'University/Quantum Physics/Lectures';
             const refresh = () => {
                 const n = this.plugin.buildNoteName(sample);
@@ -468,7 +620,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
 
             const add = (setting: Setting, show: () => boolean) => { dynamic.push({ setting, show }); };
 
-            add(new Setting(c)
+            add(new Setting(nm)
                 .setName('Folders in the name')
                 .setDesc('How many folders (counting from the one the note is created in) go into the name.')
                 .addDropdown(d => d
@@ -478,7 +630,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .setValue(String(st.folderLevels))
                     .onChange(async (v) => { st.folderLevels = Number(v) as 1 | 2 | 3; await changed(); })), withFolder);
 
-            add(new Setting(c)
+            add(new Setting(nm)
                 .setName('Folder name style')
                 .setDesc('Abbreviation: initials of the words ("Quantum Physics" → QP) or the first 3 letters of a single word ("Mathematics" → MAT).')
                 .addDropdown(d => d
@@ -487,7 +639,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .setValue(st.folderStyle)
                     .onChange(async (v) => { st.folderStyle = v as HandwritingSettings['folderStyle']; await changed(); })), withFolder);
 
-            add(new Setting(c)
+            add(new Setting(adv(nm))
                 .setName('Separator between parts')
                 .setDesc('Placed between folder names and between the folder name and the date.')
                 .addDropdown(d => d
@@ -498,7 +650,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .onChange(async (v) => { st.separator = v; await changed(); })),
                 () => st.nameMode === 'folderDate' || (st.nameMode === 'folder' && st.folderLevels > 1));
 
-            add(new Setting(c)
+            add(new Setting(adv(nm))
                 .setName('Date separator')
                 .setDesc('The date is always day, month, year (DD-MM-YYYY). A slash cannot be used in file names.')
                 .addDropdown(d => d
@@ -509,7 +661,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .setValue(st.dateSeparator)
                     .onChange(async (v) => { st.dateSeparator = v as HandwritingSettings['dateSeparator']; await changed(); })), withDate);
 
-            add(new Setting(c)
+            add(new Setting(adv(nm))
                 .setName('Date shows')
                 .addDropdown(d => d
                     .addOption('dmy', 'Day, month and year (DD-MM-YYYY)')
@@ -557,7 +709,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                 }));
             }
-            new Setting(c)
+            new Setting(adv(c))
                 .setName('Export resolution')
                 .setDesc('Higher = sharper but a larger file and more memory (mobile devices are limited to 2×).')
                 .addDropdown(d => d
@@ -568,7 +720,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .onChange(async (v) => { st.pdfScale = Number(v) as 2 | 3 | 4; await this.plugin.saveSettings(); }));
         }
         {
-            const c = section('Version history', false);
+            const c = category('history', 'Version history', 'history', 'files');
             c.createDiv({ cls: 'setting-item-description hw-set-note', text: 'Versions of each note are saved automatically in the note’s hidden folder (".Note name.hnote-data/history"): while you work, when you close a note and before pages are deleted or an older version is restored. Open them from the ⋯ menu → Version history.' });
             new Setting(c)
                 .setName('Save versions')
@@ -593,7 +745,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .addOption('365', '1 year')
                     .setValue(String(st.historyKeepDays))
                     .onChange(async (v) => { st.historyKeepDays = Number(v); await this.plugin.saveSettings(); }));
-            new Setting(c)
+            new Setting(adv(c))
                 .setName('Space limit per note')
                 .setDesc('When a note\'s history grows larger, the oldest versions are removed first.')
                 .addDropdown(d => d
@@ -605,7 +757,8 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .onChange(async (v) => { st.historyMaxMB = Number(v); await this.plugin.saveSettings(); }));
         }
         {
-            const c = section('Performance', false);
+            const c = category('display', 'Display and OLED', 'monitor', 'controls');
+            new Setting(c).setName('Performance').setHeading().settingEl.addClass('hw-set-sub');
             new Setting(c)
                 .setName('Canvas sharpness')
                 .setDesc('Lower sharpness uses fewer pixels, which makes writing, erasing and scrolling smoother when zoomed in on a page full of notes. If it still lags, choose Fast.')
@@ -615,15 +768,14 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .addOption('fast', 'Fast (smoothest)')
                     .setValue(st.canvasQuality)
                     .onChange(async (v) => { st.canvasQuality = v as HandwritingSettings['canvasQuality']; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
-            new Setting(c)
+            new Setting(adv(c))
                 .setName('Low-latency ink')
                 .setDesc('The stroke you are writing is drawn on a separate screen layer, so writing stays smooth at any zoom and on full pages. Turn off if the line flickers or looks doubled while writing on your device.')
                 .addToggle(t => t.setValue(st.lowLatencyInk).onChange(async (v) => { st.lowLatencyInk = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
 
-        }
-        {
-            const c = section('OLED care', false);
-            c.createDiv({ cls: 'setting-item-description hw-set-note', text: 'Protects OLED screens from burn-in: bright areas and edges that stay in the same place for hours wear the pixels unevenly. Each option works on its own. Your notes, PDF exports and other devices are not affected. (Dark pages, the biggest saving, are under Pages and view.)' });
+
+            new Setting(c).setName('OLED care').setHeading().settingEl.addClass('hw-set-sub');
+            c.createDiv({ cls: 'setting-item-description hw-set-note', text: 'Protects OLED screens from burn-in: bright areas and edges that stay in the same place for hours wear the pixels unevenly. Each option works on its own. Your notes, PDF exports and other devices are not affected. (Dark pages, the biggest saving, are under Appearance → View.)' });
             const save = async () => { await this.plugin.saveSettings(); this.plugin.refreshViews(); };
             new Setting(c)
                 .setName('Fade the toolbar while writing')
@@ -648,7 +800,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
             idleTime.settingEl.toggle(st.oledIdleDim);
         }
         {
-            const c = section('Advanced', false);
+            const c = category('debug', 'Troubleshooting', 'wrench');
             const logDesc = createFragment(f => {
                 f.appendText('Debug logging records what the plugin is doing behind the scenes – remembering your place in a note, page thumbnails, pen and shape events, the tool dock. ');
                 f.appendText('It changes nothing in your notes and nothing is sent anywhere: the messages stay on this device, in memory, until Obsidian is closed. ');
@@ -665,7 +817,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
             new Setting(c)
                 .setName('Debug logging')
                 .setDesc(logDesc)
-                .addToggle(t => t.setValue(st.debugLog).onChange(async (v) => { st.debugLog = v; showLog.settingEl.toggle(v); await this.plugin.saveSettings(); }));
+                .addToggle(t => t.setValue(st.debugLog).onChange(async (v) => { st.debugLog = v; showLog.settingEl.toggle(v); await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
             c.appendChild(showLog.settingEl);
             showLog.settingEl.toggle(st.debugLog);
             new Setting(c)
@@ -673,5 +825,71 @@ export class HandwritingSettingTab extends PluginSettingTab {
                 .setDesc('Shows frame rate, slow frames, long tasks, zoom and canvas size in the corner of the note. Useful for finding out what makes writing or scrolling lag.')
                 .addToggle(t => t.setValue(st.perfOverlay).onChange(async (v) => { st.perfOverlay = v; await this.plugin.saveSettings(); this.plugin.refreshViews(); }));
         }
+
+        this.renderAbout(category('about', 'About', 'info'));
+        const ORDER: Record<string, string[]> = {
+            tools: ['pen', 'colors', 'mouse'],
+            controls: ['touch', 'penbutton', 'display'],
+            appearance: ['toolbar', 'pages', 'view'],
+            files: ['export', 'naming', 'history'],
+        };
+        for (const [g, ids] of Object.entries(ORDER)) for (const id of ids) { const v = pages.get(id); if (v) { groups.get(g)?.subs.appendChild(v.item); pane.appendChild(v.page); } }
+        for (const id of ['debug', 'about']) { const v = pages.get(id); if (v) { list.appendChild(v.item); pane.appendChild(v.page); } }
+        for (const a of advOf.values()) if (!a.childElementCount) a.parentElement?.hide();
+
+        // Search: every page whose settings match (name or description), only the matching settings, Advanced unfolded
+        const all = (el: Element, sel: string) => Array.from(el.querySelectorAll<HTMLElement>(sel));
+        const runSearch = () => {
+            const q = search.value.trim().toLowerCase();
+            root.toggleClass('is-search', !!q);
+            if (!q) {
+                // only what the search hid comes back (settings hidden by another option stay hidden)
+                all(pane, '.hw-search-miss').forEach(el => el.removeClass('hw-search-miss'));
+                for (const a of advOf.values()) if (a.childElementCount) a.parentElement?.removeAttribute('open');
+                noMatch.hide();
+                const open = this.pageOpen;
+                show(this.category);
+                if (!open) { root.removeClass('is-open'); this.pageOpen = false; }
+                return;
+            }
+            let any = false;
+            for (const [, v] of pages) {
+                let n = 0;
+                all(v.page, '.setting-item').forEach(el => {
+                    if (el.hasClass('hw-set-heading')) return;   // the page title stays above its results
+                    // a setting hidden by another option (e.g. "Dim after" while dimming is off) is not a result
+                    const hit = !el.hasClass('setting-item-heading') && el.style.display !== 'none' && (el.textContent ?? '').toLowerCase().includes(q);
+                    el.toggleClass('hw-search-miss', !hit);
+                    if (hit) n++;
+                });
+                v.page.toggle(n > 0);
+                // an Advanced part with results opens; one without is left out
+                all(v.page, 'details.hw-set-adv').forEach(d => {
+                    const hits = all(d, '.setting-item').some(el => !el.hasClass('hw-search-miss') && el.style.display !== 'none');
+                    d.toggleClass('hw-search-miss', !hits);
+                    if (hits) d.setAttribute('open', '');
+                });
+                v.item.removeClass('is-active');
+                any ||= n > 0;
+            }
+            noMatch.toggle(!any);
+            root.addClass('is-open');
+        };
+        const syncClear = () => clearBtn.toggleClass('is-shown', !!search.value);
+        search.addEventListener('input', () => { syncClear(); runSearch(); });
+        clearBtn.onclick = () => { search.value = ''; syncClear(); runSearch(); search.focus(); };
+        syncClear();
+        noMatch.hide();
+        // narrow (phone, tablet upright): the list alone first, unless a page was open (a redraw from inside it)
+        const wasOpen = this.pageOpen;
+        show(this.category);
+        if (!wasOpen) { root.removeClass('is-open'); this.pageOpen = false; }
+        const narrow = () => root.toggleClass('is-narrow', containerEl.clientWidth > 0 && containerEl.clientWidth < 560);
+        narrow();
+        this.resizeObs?.disconnect();
+        this.resizeObs = new ResizeObserver(narrow);
+        this.resizeObs.observe(containerEl);
     }
+
+    hide() { this.resizeObs?.disconnect(); this.resizeObs = null; this.pageOpen = false; }
 }

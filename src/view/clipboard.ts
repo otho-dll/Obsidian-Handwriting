@@ -1,7 +1,7 @@
 import { defineMixin } from './mixin';
 import { Notice } from 'obsidian';
-import { ImageItem, PageData } from '../types';
-import { newId } from '../utils';
+import { ImageItem } from '../types';
+import { deepClone, newId } from '../utils';
 import { VaultAdapter, isLocalRef, copyLocalRef, writeDataMeta } from '../dataFolder';
 
 /** Cut / copy / paste of the selection (strokes and images) – also between pages and notes. */
@@ -9,8 +9,7 @@ export const clipboardMixin = defineMixin({
     copySelection(cut: boolean) {
         const sel = this.selection;
         if (!sel || (sel.strokes.length === 0 && sel.images.length === 0)) return;
-        const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o)) as T;
-        this.plugin.clip = { strokes: sel.strokes.map(s => clone(s)), images: sel.images.map(i => clone(i)), from: this.file?.path };
+        this.plugin.clip = { strokes: sel.strokes.map(s => deepClone(s)), images: sel.images.map(i => deepClone(i)), from: this.file?.path };
         const n = sel.strokes.length + sel.images.length;
         if (cut) this.deleteSelection();
         new Notice(`${cut ? 'Cut' : 'Copied'} ${n} item${n === 1 ? '' : 's'}. Paste with the right-click menu (Paste here) or Ctrl+V.`);
@@ -54,7 +53,7 @@ export const clipboardMixin = defineMixin({
         // Copies with new ids and new groups (a pasted group doesn't join the original).
         const { strokes, images } = this.cloneItems(clip.strokes, clip.images);
 
-        // Centre of the pasted group → paste point (clamped to the page).
+        // Center of the pasted group → paste point (clamped to the page).
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const s of strokes) { const b = this.getStrokeBBox(s); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
         for (const i of images) for (const p of this.imageCorners(i)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
@@ -78,8 +77,8 @@ export const clipboardMixin = defineMixin({
     copyPage(i: number) {
         const page = this.noteData.pages[i];
         if (!page) return;
-        const copy = JSON.parse(JSON.stringify(page)) as PageData;
-        delete copy.pair;   // a pasted page is not paired with its new neighbour
+        const copy = deepClone(page);
+        delete copy.pair;   // a pasted page is not paired with its new neighbor
         this.plugin.pageClip = { page: copy, from: this.file?.path };
         new Notice('Page copied. Paste it in any note with the right-click menu (Paste page).');
     },
@@ -92,7 +91,7 @@ export const clipboardMixin = defineMixin({
             new Notice('An endless page can only be pasted into an empty note. Change the copied page to Portrait or Landscape first.', 7000);
             return;
         }
-        const page = JSON.parse(JSON.stringify(clip.page)) as PageData;
+        const page = deepClone(clip.page);
         // Files from another note's hidden folder (images, PDF background) must first be copied to this note's folder.
         const here = this.file?.path;
         const from = clip.from;
@@ -114,7 +113,7 @@ export const clipboardMixin = defineMixin({
                 if (page.images) page.images = images;
                 await writeDataMeta(a, here, this.noteData.id);
                 // The copied files are now in this note's folder: further pastes here need no copying.
-                this.plugin.pageClip = { page: JSON.parse(JSON.stringify(page)) as PageData, from: here };
+                this.plugin.pageClip = { page: deepClone(page), from: here };
                 this.pastePage(at);
             })();
             return;

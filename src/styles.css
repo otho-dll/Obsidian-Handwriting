@@ -91,16 +91,6 @@
     background: var(--interactive-accent);
     border-color: var(--interactive-accent);
 }
-.hw-thickness-btn.active .hw-dot { background: var(--text-on-accent); }
-
-.hw-dot {
-    background: var(--text-normal);
-    border-radius: 50%;
-}
-
-.hw-dot-sm { width: 4px; height: 4px; }
-.hw-dot-md { width: 8px; height: 8px; }
-.hw-dot-lg { width: 14px; height: 14px; }
 
 /* --- COLOR PALETTE --- */
 .hw-color-palette {
@@ -126,7 +116,7 @@ button.hw-swatch.hw-swatch.hw-swatch {
     transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 button.hw-swatch:hover { transform: scale(1.1); }
-/* same specificity as the base rule above (otherwise its box-shadow hid the ring of the chosen colour) */
+/* same specificity as the base rule above (otherwise its box-shadow hid the ring of the chosen color) */
 button.hw-swatch.hw-swatch.hw-swatch.active {
     box-shadow: inset 0 0 0 1px rgba(128,128,128,0.45),
                 0 0 0 2px var(--background-primary),
@@ -161,7 +151,7 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
     height: 14px;
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    /* plus drawn with two bars – exactly centred, independent of the font */
+    /* plus drawn with two bars – exactly centered, independent of the font */
     background:
         linear-gradient(var(--text-normal), var(--text-normal)) center / 8px 1.6px no-repeat,
         linear-gradient(var(--text-normal), var(--text-normal)) center / 1.6px 8px no-repeat,
@@ -309,19 +299,8 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
     pointer-events: none;
     object-fit: contain; /* Keeps the PDF proportions */
 }
-/* PDF actions are always visible directly on the handwriting toolbar. */
-.hw-pdf-actions {
-    margin-left: auto;
-    gap: 6px;
-}
-.hw-pdf-actions .hw-tool-btn {
-    border-color: var(--background-modifier-border);
-}
-.hw-pdf-actions .hw-tool-btn:hover {
-    background: var(--background-modifier-hover);
-}
 
-/* --- TOOLBAR: style button (colour + thickness) and panel --- */
+/* --- TOOLBAR: style button (color + thickness) and panel --- */
 .hw-style-btn { gap: 4px; }
 .hw-style-btn .hw-style-dot, .hw-dock-chip .hw-style-dot {
     display: block;
@@ -354,10 +333,10 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
     outline-offset: -3px;
 }
 
-/* --- Narrow screen: thickness and colours in a menu --- */
+/* --- Narrow screen: thickness and colors in a menu --- */
 .hw-compact .hw-style-inline { gap: 8px; }
 
-/* --- PAGE PATTERNS. Geometry and colours are computed by templateCssVars() (templates.ts) and set as the page's CSS variables:
+/* --- PAGE PATTERNS. Geometry and colors are computed by templateCssVars() (templates.ts) and set as the page's CSS variables:
    --hw-a-* = main pattern (::before), --hw-b-* = extras: accent lines, small squares (::after). --- */
 .hw-page-a4::before,
 .hw-page-a4::after {
@@ -486,9 +465,9 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 .hw-calc-histhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; flex: 0 0 auto; }
 .hw-calc-histtitle { font-weight: 600; font-size: 0.9em; color: var(--text-muted); }
 .hw-calc-histclear { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8em; padding: 3px 8px; }
-.hw-calc-histclear svg, .hw-calc-histicon svg { width: 14px; height: 14px; }
+.hw-calc-histclear svg { width: 14px; height: 14px; }
 .hw-calc-histbtn { display: inline-flex; align-items: center; gap: 4px; }
-.hw-calc-histicon { display: inline-flex; }
+
 .hw-calc-histbtn.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
 .hw-calc-history { flex: 1 1 0; min-height: 0; overflow-y: auto; font-size: 0.9em; }
 .hw-calc-histempty { color: var(--text-faint); font-size: 0.85em; padding: 6px 2px; }
@@ -574,7 +553,9 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 
 /* --- Add page button at the bottom of the note --- */
 .hw-add-page-row { position: absolute; left: 0; display: flex; justify-content: center; align-items: flex-start; box-sizing: border-box; height: 140px; padding: 18px 0 70px; width: 100%; }
-.hw-add-page-btn { padding: 12px 28px; font-size: 1.05em; border-radius: 999px; background: var(--background-secondary); border: 1px dashed var(--text-faint); color: var(--text-muted); cursor: pointer; }
+/* The page column is scaled by the zoom: the button keeps about the same size on the screen (within limits, so it
+   still fits its row when zoomed far out). */
+.hw-add-page-btn { --hw-k: clamp(0.2, calc(1 / var(--hw-zoom, 1)), 1.6); padding: calc(12px * var(--hw-k)) calc(28px * var(--hw-k)); font-size: calc(1.05em * var(--hw-k)); border-radius: 999px; background: var(--background-secondary); border: calc(1px * var(--hw-k)) dashed var(--text-faint); color: var(--text-muted); cursor: pointer; height: auto; }
 .hw-add-page-btn:hover { border-color: var(--interactive-accent); color: var(--interactive-accent); }
 
 /* --- Floating calculator --- */
@@ -588,6 +569,26 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 .hw-calc-float .hw-calc-main { width: 236px; }
 .hw-calc-float .hw-calc-main.is-sci { width: 300px; }
 .hw-calc-float .hw-calc-histpane { width: 200px; }
+.hw-calc-float-head { gap: 2px; }
+.hw-calc-float-switch { background: transparent; border: none; box-shadow: none; padding: 2px 6px; margin-left: auto; cursor: pointer; display: inline-flex; align-items: center; color: var(--text-muted); border-radius: 5px; }
+.hw-calc-float-switch:hover, .hw-calc-float-close:hover { background: var(--background-modifier-hover); }
+.hw-calc-float-close { border-radius: 5px; }
+.hw-calc-float-switch svg { width: 14px; height: 14px; }
+/* Mini calculator: as small as possible, fades while you write next to it */
+.hw-calc-float { transition: opacity .25s ease; }
+.hw-calc-float.is-faded { opacity: 0.4; }
+.hw-calc-float.is-mini { border-radius: 10px; }
+.hw-calc-float.is-mini .hw-calc-float-head { padding: 3px 4px 3px 6px; min-height: 24px; justify-content: flex-end; gap: 4px; }
+.hw-calc-float.is-mini .hw-calc-float-switch, .hw-calc-float.is-mini .hw-calc-float-close { width: 24px; height: 20px; padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center; }
+.hw-calc-float.is-mini .hw-calc-float-close { font-size: 1.05em; }
+.hw-calc-float.is-mini .hw-calc-float-body { padding: 4px 5px 5px; }
+.hw-calc-mini .hw-calc-main, .hw-calc-float .hw-calc-mini .hw-calc-main { width: 132px; }
+.hw-calc-mini .hw-calc-input { font-size: 0.8em; padding: 2px 5px; height: auto; color: var(--text-muted); }
+.hw-calc-mini .hw-calc-result { font-size: 1.05em; min-height: 1.4em; padding: 1px 2px; white-space: nowrap; }
+.hw-calc-pad4 { grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.hw-calc-pad4 button { padding: 0; height: 26px; font-size: 0.9em; }
+.hw-calc-pad4 .hw-calc-eq { grid-column: span 2; }
+@media (pointer: coarse) { .hw-calc-mini .hw-calc-main, .hw-calc-float .hw-calc-mini .hw-calc-main { width: 160px; } .hw-calc-pad4 button { height: 34px; } }
 .hw-calc-float .hw-calc-input { font-size: 1.05em; padding: 6px; }
 .hw-calc-float .hw-calc-result { font-size: 1.2em; min-height: 1.5em; }
 .hw-calc-float .hw-calc-pad button { padding: 7px 0; font-size: 0.95em; }
@@ -597,24 +598,17 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 .hw-quick-slots:empty { display: none; }
 
 /* --- Settings: About and sections --- */
-/* The accent colour marks what belongs together: the open section, its group headings and its notes. */
-.hw-about { display: flex; gap: 16px; align-items: center; padding: 14px 16px; margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--interactive-accent) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--interactive-accent) 8%, var(--background-secondary)); }
-.hw-about-logo { flex: 0 0 72px; width: 72px; height: 72px; border-radius: 16px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+/* The accent color marks what belongs together: the open section, its group headings and its notes. */
+.hw-about { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 24px 20px; margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--interactive-accent) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--interactive-accent) 8%, var(--background-secondary)); }
+.hw-about-logo { flex: 0 0 auto; width: 88px; height: 88px; border-radius: 20px; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
 .hw-about-logo img { width: 100%; height: 100%; object-fit: contain; }
-.hw-about-info { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.hw-about-name { font-size: 1.25em; font-weight: 700; }
-.hw-about-version { color: var(--text-accent); font-weight: 600; }
+.hw-about-info { min-width: 0; max-width: 520px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.hw-about-name { font-size: 1.35em; font-weight: 700; }
+.hw-about-version { color: var(--text-accent); font-weight: 600; font-size: 0.9em; margin-top: -2px; }
 .hw-about-text { font-size: 0.9em; color: var(--text-muted); }
+.hw-about-author { font-size: 0.9em; color: var(--text-normal); font-weight: 600; margin-top: 4px; }
 .hw-about-ai { color: var(--text-normal); }
-.hw-set-section { border: 1px solid var(--background-modifier-border); border-radius: 10px; margin-bottom: 10px; background: var(--background-primary); overflow: hidden; }
-.hw-set-section[open] { border-color: color-mix(in srgb, var(--interactive-accent) 40%, var(--background-modifier-border)); box-shadow: inset 3px 0 0 var(--interactive-accent); }
-.hw-set-section > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: 1.05em; list-style: none; }
-.hw-set-section > summary:hover { background: var(--background-modifier-hover); }
-.hw-set-section > summary::-webkit-details-marker { display: none; }
-.hw-set-section > summary::after { content: '▸'; margin-left: auto; color: var(--text-faint); }
-.hw-set-section[open] > summary::after { content: '▾'; color: var(--text-accent); }
-.hw-set-section[open] > summary { color: var(--text-accent); background: color-mix(in srgb, var(--interactive-accent) 9%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--interactive-accent) 25%, transparent); }
-.hw-set-section[open] > summary .hw-set-title { color: var(--text-accent); }
+
 .hw-set-icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; color: var(--text-accent); background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); }
 .hw-set-icon svg { width: 17px; height: 17px; }
 .hw-set-body { padding: 2px 16px 12px 18px; }
@@ -622,7 +616,7 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 /* explanations of a section or group: a note with an accent bar */
 .hw-set-body > .hw-set-note { margin: 12px 0 4px; padding: 8px 12px; border-left: 3px solid var(--interactive-accent); border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--interactive-accent) 7%, transparent); color: var(--text-normal); }
 .hw-set-body > p.setting-item-description { margin: 6px 0; }
-/* group headings inside a section (Setting.setHeading): accent colour and an accent line under them */
+/* group headings inside a section (Setting.setHeading): accent color and an accent line under them */
 .setting-item.hw-set-sub { margin-top: 22px; padding-bottom: 4px; border-top: none; border-bottom: 1px solid color-mix(in srgb, var(--interactive-accent) 40%, transparent); }
 .hw-set-sub .setting-item-name { font-size: 0.78em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-accent); }
 
@@ -699,49 +693,22 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 .hw-page-a4 canvas.hw-live-highlighter { opacity: 0.4; }
 .hw-page-a4 canvas.hw-no-cursor { cursor: none; }
 
-/* --- Pen opacity --- */
-.hw-alpha-section { margin-left: 2px; }
-.hw-alpha-btn.hw-alpha-btn.hw-alpha-btn {
-    -webkit-appearance: none; appearance: none;
-    position: relative; display: inline-block; width: 22px; height: 22px; min-width: 22px; min-height: 22px; padding: 0; border-radius: 50%;
-    border: 1px solid var(--background-modifier-border); box-shadow: none; overflow: hidden; flex: 0 0 auto;
-    /* checkerboard underneath shows how much shows through */
-    background: repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50% / 8px 8px;
-}
-.hw-alpha-btn::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--sw); opacity: var(--sa); }
-/* Thickness / opacity button on the toolbar and its menu */
-.hw-size-btn { display: inline-flex; align-items: center; justify-content: center; }
-.hw-size-dot { display: block; border-radius: 50%; background: var(--sw, currentColor); box-shadow: 0 0 0 1px rgba(128,128,128,.45); }
+/* thickness menu of the toolbar */
+
 .hw-size-pop { min-width: 0; }
 .hw-size-pop .hw-thickness-presets { gap: 6px; }
-.hw-alpha-opt { display: flex; align-items: center; justify-content: center; padding: 4px 6px; height: auto; }
-.hw-alpha-opt.active { background: var(--interactive-accent); color: var(--text-on-accent); }
 
-/* v3.9: narrow screen – colours, thickness and opacity in one panel */
+/* v3.9: narrow screen – colors, thickness and opacity in one panel */
 .hw-size-pop { z-index: 1001; }
 .hw-style-pop { max-height: calc(100vh - 80px); overflow-y: auto; }
 .hw-style-pop > .hw-menu-group { border-top: 1px solid var(--background-modifier-border); padding-top: 10px; width: 100%; }
-.hw-style-pop .hw-alpha-row { flex-wrap: wrap; }
 
 /* --- v3.10: custom toolbar layout --- */
 .hw-toolbar.hw-toolbar.hw-toolbar .hw-hidden-item { display: none; }
 .hw-tool-btn.hw-more-active { color: var(--interactive-accent); box-shadow: inset 0 -2px 0 var(--interactive-accent); }
 
-/* --- v3.10: table of contents --- */
-.hw-contents { width: 300px; max-width: calc(100vw - 16px); gap: 8px; }
-.hw-contents-list { display: flex; flex-direction: column; gap: 2px; max-height: min(60vh, 420px); overflow-y: auto; }
-button.hw-contents-item {
-    display: flex; align-items: baseline; gap: 10px; width: 100%; height: auto;
-    padding: 7px 8px; justify-content: space-between; text-align: left;
-    background: transparent; box-shadow: none; border-radius: 6px; font-size: 0.92em;
-}
-button.hw-contents-item:hover { background: var(--background-modifier-hover); }
-button.hw-contents-item.active { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); }
-.hw-contents-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hw-contents-page { color: var(--text-muted); font-variant-numeric: tabular-nums; font-size: 0.9em; }
-.hw-contents-empty { color: var(--text-muted); font-size: 0.85em; line-height: 1.4; padding: 4px 2px 6px; }
-.hw-contents-foot { display: flex; gap: 6px; border-top: 1px solid var(--background-modifier-border); padding-top: 8px; }
-.hw-contents-foot button { flex: 1; font-size: 0.85em; }
+/* --- page title dialog --- */
+
 .hw-title-input { width: 100%; font-size: 1.05em; padding: 8px 10px; }
 .hw-title-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
@@ -749,8 +716,8 @@ button.hw-contents-item.active { background: color-mix(in srgb, var(--interactiv
 /* --- v3.13: OLED care --- */
 /* 1. Dark paper: JS computes the background (darkPaperColor), the filter inverts ink and PDF pages (the same as for the background). */
 
-.hw-oled-dark .hw-page-bg { filter: invert(1) hue-rotate(180deg) brightness(0.88); }
-.hw-oled-dark .hw-page-image { filter: brightness(0.85); }
+/* (only pages shown inverted – a dark note's own pages and PDFs stay as they are; PDF pages: see "rules restored" below) */
+.hw-oled-dark .hw-oled-inv .hw-page-image { filter: brightness(0.85); }
 .hw-oled-dark .hw-page-a4 { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
 
 /* 3. Pixel shift (the whole view by 1–2 px) */
@@ -812,7 +779,7 @@ button.hw-history-rowdel svg { width: 14px; height: 14px; }
 button.hw-history-rowdel.is-armed, button.hw-history-delete.is-armed, button.hw-history-delall.is-armed { background: var(--background-modifier-error, #dc2626); color: #fff; opacity: 1; }
 @media (hover: none) { button.hw-history-rowdel { opacity: 0.7; } }
 
-/* --- v3.20: removing custom colours --- */
+/* --- v3.20: removing custom colors --- */
 button.hw-swatch.custom { position: relative; }
 .hw-swatch-x {
     position: absolute;
@@ -857,31 +824,12 @@ iframe.hw-print-frame { position: fixed; right: 0; bottom: 0; width: 0; height: 
 .hw-style-pop > .hw-no-colors + .hw-menu-group { border-top: none; padding-top: 0; }
 
 /* --- 3.14.0: shape fill options --- */
-.hw-menu-sep-v { width: 1px; align-self: stretch; margin: 2px 4px; background: var(--background-modifier-border); }
+
 .hw-menu-btn:disabled { opacity: 0.35; cursor: default; }
 
 /* --- 3.14.0: selection mode panel --- */
 .hw-selmode-pop { gap: 6px; padding: 10px; min-width: 250px; max-width: calc(100vw - 16px); }
 .hw-selmode-pop .hw-menu-title { margin: 0 2px 2px; }
-button.hw-selmode-opt {
-    display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 52px;
-    padding: 8px 10px; margin: 0; text-align: left; border-radius: 8px; cursor: pointer;
-    background: transparent; box-shadow: none; border: 1px solid transparent; color: var(--text-normal);
-}
-button.hw-selmode-opt:hover { background: var(--background-modifier-hover); }
-button.hw-selmode-opt.active { border-color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
-.hw-selmode-icon {
-    flex: 0 0 auto; width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
-    background: var(--background-secondary); color: var(--text-normal);
-}
-button.hw-selmode-opt.active .hw-selmode-icon { background: var(--interactive-accent); color: var(--text-on-accent); }
-.hw-selmode-icon svg { width: 22px; height: 22px; }
-.hw-selmode-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.hw-selmode-name { font-weight: 600; font-size: 0.95em; }
-.hw-selmode-desc { font-size: 0.8em; color: var(--text-muted); white-space: normal; line-height: 1.3; }
-.hw-selmode-check { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--background-modifier-border-hover, #888); box-sizing: border-box; }
-button.hw-selmode-opt.active .hw-selmode-check { border-color: var(--interactive-accent); background: radial-gradient(circle, var(--interactive-accent) 0 4px, transparent 4.5px); }
-
 
 /* --- OLED care rules restored (ink inversion, toolbar fade) --- */
 .hw-oled-dark .hw-oled-inv .hw-layer-bottom,
@@ -890,6 +838,7 @@ button.hw-selmode-opt.active .hw-selmode-check { border-color: var(--interactive
 .handwriting-container .hw-toolbar { transition: opacity 0.6s ease; }
 .hw-oled-ui-dim .hw-toolbar { opacity: 0.18; }
 .hw-oled-dark .hw-pp-cell.hw-oled-inv canvas { filter: invert(1) hue-rotate(180deg) brightness(0.88); }
+
 
 /* ============================================================
    3.15.0: page navigation – pages panel
@@ -903,7 +852,8 @@ button.hw-selmode-opt.active .hw-selmode-check { border-color: var(--interactive
 }
 .hw-pp-right { right: 0; border-radius: 12px 0 0 12px; }
 .hw-pp-left { left: 0; border-radius: 0 12px 12px 0; }
-.hw-pp-sheet { left: 0; right: 0; top: auto; width: auto; max-width: none; height: 78%; border-radius: 16px 16px 0 0; }
+/* a phone: Obsidian's navigation bar floats over the bottom of the view (pagesHandle.ts sets --hw-navbar-inset) */
+.hw-pp-sheet { left: 0; right: 0; top: auto; bottom: var(--hw-navbar-inset, 0px); width: auto; max-width: none; height: calc(78% - var(--hw-navbar-inset, 0px)); border-radius: 16px 16px 0 0; }
 .hw-pp-grip { align-self: center; width: 40px; height: 5px; margin: 8px 0 2px; border-radius: 3px; background: var(--background-modifier-border-hover, #666); }
 .hw-pp-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 14px; }
 .hw-pp-title { font-weight: 700; font-size: 15px; color: var(--text-normal); }
@@ -990,6 +940,10 @@ input.hw-pp-moveto { width: 100%; }
 .hw-pp-seg > button svg { width: 24px; height: 26px; }
 .hw-pp-seg > button:hover:not(:disabled) { background: var(--background-modifier-hover); color: var(--text-normal); }
 .hw-pp-seg > button.active { background: var(--interactive-accent); color: var(--text-on-accent); }
+/* Page style → Note: Light / Dark (icon beside the label) */
+.hw-pp-seg.hw-pp-theme > button { flex-direction: row; justify-content: center; gap: 6px; min-height: 30px; }
+.hw-pp-theme-icon { display: inline-flex; }
+.hw-pp-seg.hw-pp-theme > button .hw-pp-theme-icon svg { width: 16px; height: 16px; }
 .hw-pp-seg > button:disabled { opacity: 0.45; }
 .hw-pp-tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
 button.hw-pp-tpl { height: auto; min-width: 0; padding: 5px 2px 4px; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 8px; box-shadow: none; border: 1px solid var(--background-modifier-border); background: var(--background-primary); color: var(--text-muted); font-size: 10.5px; line-height: 1.15; text-align: center; white-space: normal; }
@@ -1026,12 +980,8 @@ button.hw-pp-toc.is-current { background: color-mix(in srgb, var(--interactive-a
 .hw-pp-pick button.hw-pp-icon { font-size: 18px; }
 .hw-pp-pick-label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; font-size: 13px; }
 .hw-pp-pick-label input { width: 56px; height: 28px; text-align: center; }
-/* switch (button, not a checkbox) */
-button.hw-switch { flex: 0 0 auto; position: relative; width: 40px; height: 22px; min-width: 40px; padding: 0; margin: 0; border: none; border-radius: 11px; box-shadow: none; cursor: pointer; background: var(--background-modifier-border-hover, #666); transition: background 0.15s; }
-button.hw-switch.is-on { background: var(--interactive-accent); }
-.hw-switch-knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s; }
-button.hw-switch.is-on .hw-switch-knob { transform: translateX(18px); }
-/* thickness: a wave of that width in the current colour, with a faint halo so black ink shows on a dark background */
+
+/* thickness: a wave of that width in the current color, with a faint halo so black ink shows on a dark background */
 .hw-wave { display: block; overflow: visible; }
 .hw-wave .hw-wave-ink { stroke: var(--dot, var(--text-normal)); }
 .hw-wave .hw-wave-halo { stroke: color-mix(in srgb, var(--text-normal) 30%, transparent); }
@@ -1040,10 +990,7 @@ button.hw-switch.is-on .hw-switch-knob { transform: translateX(18px); }
 .hw-chip-wave.is-mixed { opacity: 0.45; }
 .hw-chip-part { display: flex; align-items: center; }
 .hw-chip-part svg { width: 18px; height: 18px; }
-/* opacity: a circle filled with the colour up to the level of the opacity */
-.hw-opacity-level { display: block; }
-.hw-opacity-level .hw-opacity-ring { stroke: var(--text-muted); }
-.hw-alpha-opt.active .hw-opacity-ring { stroke: var(--text-on-accent); }
+
 /* selection mode popover: icons only */
 .hw-selmode-pop { min-width: 0; gap: 12px; padding: 10px 12px; }
 /* settings: tool and shortcut chips */
@@ -1089,7 +1036,7 @@ button.hw-pp-cols { width: auto; padding: 0 6px; gap: 3px; }
     color: #fff; background: rgba(0, 0, 0, 0.72);
 }
 
-/* --- shape colours: outline / fill fields before the palette --- */
+/* --- shape colors: outline / fill fields before the palette --- */
 .hw-color-targets { display: flex; gap: 3px; padding: 2px; border-radius: 8px; background: var(--background-modifier-hover); }
 button.hw-color-target.hw-color-target {
     width: 30px; height: 30px; min-width: 30px; padding: 0; display: flex; align-items: center; justify-content: center;
@@ -1105,22 +1052,51 @@ button.hw-color-target.hw-color-target.active { background: var(--background-pri
 
 /* --- current page indicator "12 / 40" (beside the page; tap = pages panel) --- */
 button.hw-page-num.hw-page-num {
-    position: absolute; left: 0; top: 0; z-index: 24; height: 26px; min-width: 0; padding: 0 9px; margin: 0;
-    border-radius: 13px; border: 1px solid var(--background-modifier-border); box-shadow: none;
-    background: var(--background-primary); color: var(--text-muted);
+    position: absolute; left: 0; top: 0; z-index: 24; height: 28px; min-width: 0; padding: 0 10px; margin: 0;
+    border-radius: 8px; border: 1px solid var(--background-modifier-border-hover, var(--background-modifier-border));
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+    background: var(--interactive-normal); color: var(--text-normal);
     font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
-    opacity: 0.7; transition: opacity 0.3s ease;
+    opacity: 0.85; transition: opacity 0.3s ease, background-color 0.15s ease;
 }
 button.hw-page-num.hw-page-num:hover, button.hw-page-num.is-recent { opacity: 1; color: var(--text-normal); }
+button.hw-page-num.hw-page-num:hover { background: var(--interactive-hover); border-color: var(--interactive-accent); }
 /* no room beside the page: over the page edge, only for a moment after scrolling */
 button.hw-page-num.is-over { opacity: 0; pointer-events: none; }
 button.hw-page-num.is-over.is-recent { opacity: 0.95; pointer-events: auto; }
 .hw-pp-open-right .hw-page-num, .hw-pp-open-sheet .hw-page-num { visibility: hidden; }
 .hw-oled-ui-dim .hw-page-num { opacity: 0.18; }
+button.hw-page-num.hw-page-num { display: inline-flex; align-items: center; gap: 5px; padding-left: 7px; }
+.hw-page-num-icon { display: inline-flex; }
+.hw-page-num-icon svg { width: 14px; height: 14px; }
+
+/* --- pages panel handle: a small tab at the edge of the view (a pill at the bottom on a narrow screen) --- */
+button.hw-pp-handle.hw-pp-handle {
+    position: absolute; z-index: 23; margin: 0; padding: 0; min-width: 0; box-shadow: 0 1px 4px rgba(0,0,0,.18);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none;
+    background: var(--background-secondary); border: 1px solid var(--background-modifier-border); color: var(--text-faint);
+    opacity: 0.75; transition: opacity .3s ease, transform .2s ease;
+}
+button.hw-pp-handle:hover { opacity: 1; color: var(--interactive-accent); }
+button.hw-pp-handle.is-right { right: 4px; top: 50%; width: 12px; height: 64px; margin-top: -32px; border-radius: 999px; }
+button.hw-pp-handle.is-left { left: 4px; top: 50%; width: 12px; height: 64px; margin-top: -32px; border-radius: 999px; }
+button.hw-pp-handle.is-bottom { bottom: calc(6px + max(var(--hw-navbar-inset, 0px), env(safe-area-inset-bottom, 0px))); left: 50%; width: 64px; height: 12px; margin-left: -32px; border-radius: 999px; }
+.hw-pp-handle-grip { display: block; background: currentColor; border-radius: 2px; }
+.hw-pp-handle.is-left .hw-pp-handle-grip, .hw-pp-handle.is-right .hw-pp-handle-grip { width: 3px; height: 26px; }
+.hw-pp-handle.is-bottom .hw-pp-handle-grip { width: 26px; height: 3px; }
+@media (pointer: coarse) {
+    button.hw-pp-handle.is-right, button.hw-pp-handle.is-left { width: 16px; height: 76px; margin-top: -38px; }
+    button.hw-pp-handle.is-bottom { width: 76px; height: 16px; margin-left: -38px; }
+}
+/* fades while writing, hidden while the panel is open */
+button.hw-pp-handle.is-quiet { opacity: 0.15; }
+.hw-pp-open-left .hw-pp-handle, .hw-pp-open-right .hw-pp-handle, .hw-pp-open-sheet .hw-pp-handle { display: none; }
+.hw-oled-ui-dim .hw-pp-handle { opacity: 0.18; }
+
 
 /* ============================================================
    Tool dock: options of the active tool in a floating pill under the toolbar (Settings → Toolbar → Tool options).
-   Centred with auto margins (not a transform – the OLED pixel shift transforms every child of the view).
+   Centered with auto margins (not a transform – the OLED pixel shift transforms every child of the view).
    ============================================================ */
 .hw-tool-dock {
     position: absolute;
@@ -1154,7 +1130,7 @@ button.hw-page-num.is-over.is-recent { opacity: 0.95; pointer-events: auto; }
 .hw-tool-dock .hw-menu-row { flex-wrap: nowrap; }
 .hw-tool-dock .hw-erase-opts { min-width: 0; gap: 12px; }
 .hw-tool-dock .hw-erase-row { padding: 0; gap: 6px; }
-.hw-tool-dock .hw-alpha-opt { flex-direction: row; padding: 4px 6px; gap: 4px; }
+
 .hw-tool-dock .hw-style-inline { gap: 10px; }
 .hw-tool-dock .hw-color-palette { flex-wrap: nowrap; }
 @media (max-height: 520px), (max-width: 700px) {
@@ -1162,6 +1138,42 @@ button.hw-page-num.is-over.is-recent { opacity: 0.95; pointer-events: auto; }
     .hw-tool-dock > * { padding: 0 6px; }
 }
 .hw-oled-ui-dim .hw-tool-dock { opacity: 0.18; }
+
+/* Side dock (Tool options → Side dock): the same dock upright at the edge opposite the pages handle. Its `top` follows
+   the height the pen writes at (toolbar.ts); max-height is set there too. */
+.hw-tool-dock.is-side {
+    left: auto;
+    right: auto;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    flex-direction: column;
+    padding: 8px 4px;
+    border-radius: 22px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    touch-action: pan-y;
+    max-height: var(--hw-side-dock-max, calc(100% - 80px));
+    transition: opacity 0.6s ease, top 0.25s ease;
+}
+.hw-tool-dock.is-side.is-right { right: 6px; }
+.hw-tool-dock.is-side.is-left { left: 6px; }
+.hw-tool-dock.is-side > * { flex-direction: column; padding: 8px 0; }
+.hw-tool-dock.is-side > * + * { border-left: none; border-top: 1px solid var(--background-modifier-border); }
+.hw-tool-dock.is-side .hw-menu-row,
+.hw-tool-dock.is-side .hw-color-palette,
+.hw-tool-dock.is-side .hw-tool-section,
+.hw-tool-dock.is-side .hw-sel-actions,
+.hw-tool-dock.is-side .hw-menu-group { display: flex; flex-direction: column; align-items: center; }
+.hw-tool-dock.is-side .hw-style-inline { gap: 8px; }
+.hw-tool-dock.is-side > .hw-dock-chip { margin: 4px 0; padding: 6px 4px; flex-direction: column; }
+/* the caret points to the page, where the submenu opens */
+.hw-tool-dock.is-side.is-right .hw-chip-caret { margin: 0; border-top-color: transparent; border-right-color: var(--text-muted); }
+.hw-tool-dock.is-side.is-left .hw-chip-caret { margin: 0; border-top-color: transparent; border-left-color: var(--text-muted); }
+@media (max-height: 520px), (max-width: 700px) {
+    .hw-tool-dock.is-side { padding: 6px 2px; }
+    .hw-tool-dock.is-side > * { padding: 6px 0; }
+}
 
 /* Moving the page with the mouse: pan key held / Hand tool (grab), while dragging (grabbing). */
 .hw-scroll-area.hw-pan-ready, .hw-scroll-area.hw-pan-ready canvas { cursor: grab; }
@@ -1172,7 +1184,7 @@ button.hw-page-num.is-over.is-recent { opacity: 0.95; pointer-events: auto; }
 .hw-tool-dock > .hw-dock-chip { padding: 4px 6px; margin: 0 4px; gap: 4px; display: flex; align-items: center; min-width: 0; }
 .hw-dock-chip > * { pointer-events: none; }
 .hw-dock-chip .hw-chip-sum { display: flex; align-items: center; gap: 4px; font-size: 0.78em; }
-.hw-dock-chip .hw-chip-sum .hw-dot { background: var(--dot, var(--text-normal)); }
+
 .hw-dock-chip .hw-chip-caret { width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--text-muted); margin-top: 4px; }
 .hw-dock-group-pop .hw-style-inline { flex-direction: column; align-items: flex-start; gap: 14px; display: flex; }
 .hw-dock-group-pop .hw-menu-row { flex-wrap: wrap; }
@@ -1284,50 +1296,177 @@ canvas.hw-cur-ns { cursor: ns-resize; }
 .hw-radial { position: absolute; border-radius: 50%; background: color-mix(in srgb, var(--background-primary) 88%, transparent); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-l); }
 .hw-radial::after { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--text-faint); }
 .hw-radial-item.hw-radial-item { position: absolute; transform: translate(-50%, -50%); padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; box-shadow: none; touch-action: none; }
-.hw-radial-item.hw-radial-out { width: 44px; height: 44px; min-height: 0; background: var(--background-secondary); color: var(--text-normal); }
-.hw-radial-item.hw-radial-in { width: 24px; height: 24px; min-height: 0; min-width: 0; background: var(--hw-radial-color, #000); border: 2px solid var(--background-primary); }
+.hw-radial-item.hw-radial-out { width: var(--hw-radial-item, 44px); height: var(--hw-radial-item, 44px); min-height: 0; background: var(--background-secondary); color: var(--text-normal); }
+.hw-radial-item.hw-radial-in { width: var(--hw-radial-dot, 24px); height: var(--hw-radial-dot, 24px); min-height: 0; min-width: 0; background: var(--hw-radial-color, #000); border: 2px solid var(--background-primary); }
 .hw-radial-out.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
 .hw-radial-in.is-active { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .hw-radial-item.is-hot, .hw-radial-item:hover { outline: 3px solid var(--interactive-accent); outline-offset: 1px; }
-
-/* --- Menu style "Insert button and panels": tiles in sections --- */
-.hw-action-pop { width: min(392px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; gap: 6px; }
-.hw-action-pop .hw-menu-title { margin: 6px 0 0; }
-.hw-action-pop .hw-menu-title:first-child { margin-top: 0; }
-.hw-action-pop.is-sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 70vh; border-radius: 14px 14px 0 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
-.hw-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.hw-action.hw-action { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 68px; padding: 6px 4px; border: 1px solid var(--background-modifier-border); border-radius: 10px; background: transparent; box-shadow: none; color: var(--text-normal); white-space: normal; text-align: center; }
-.hw-action:hover { background: var(--background-modifier-hover); }
-.hw-action:disabled { opacity: 0.4; }
-.hw-action-icon { display: inline-flex; }
-.hw-action-icon svg { width: 22px; height: 22px; }
-.hw-action-label { font-size: 0.76em; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.hw-action-pop.is-sheet .hw-action.hw-action { height: 72px; }
-/* a switch that is on (and the tool / panel that is active) */
-.hw-action.hw-action.is-on { border-color: var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); }
-.hw-action-tick { position: absolute; top: 4px; right: 4px; display: none; width: 16px; height: 16px; border-radius: 50%; align-items: center; justify-content: center; background: var(--interactive-accent); color: var(--text-on-accent); }
-.hw-action-tick svg { width: 11px; height: 11px; stroke-width: 3; }
-.hw-action.is-on .hw-action-tick { display: inline-flex; }
-.hw-tool-btn.is-open { background: var(--background-modifier-hover); }
+/* radial menu editor in the settings: the ring itself, with × on every field, "+" slots and dragging */
+.hw-radial-edit { display: flex; justify-content: center; padding: 10px 0 16px; }
+.hw-radial-preview { position: relative; flex: 0 0 auto; }
+.hw-radial-preview .hw-radial { position: absolute; left: 0; top: 0; }
+.hw-radial.is-edit .hw-radial-out { cursor: grab; }
+.hw-radial.is-edit .hw-radial-out.is-dragging { cursor: grabbing; z-index: 2; box-shadow: var(--shadow-s); }
+.hw-radial.is-edit label.hw-radial-in { cursor: pointer; display: flex; }
+.hw-radial-colorinput { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: none; }
+.hw-radial-x { position: absolute; transform: translate(-50%, -50%); width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--background-primary); color: var(--text-muted); border: 1px solid var(--background-modifier-border); font-size: 12px; line-height: 1; cursor: pointer; z-index: 1; }
+.hw-radial-x:hover { background: var(--text-error); color: #fff; border-color: var(--text-error); }
+.hw-radial-in .hw-radial-x { width: 14px; height: 14px; font-size: 11px; }
+.hw-radial-item.hw-radial-add { background: transparent; border: 1.5px dashed var(--text-faint); color: var(--text-muted); font-size: 18px; }
+.hw-radial-item.hw-radial-in.hw-radial-add { font-size: 13px; }
+.hw-radial-item.hw-radial-add:hover { border-color: var(--interactive-accent); color: var(--interactive-accent); }
 
 /* --- Insert solid (shares the layout of the circuit editor: hw-circuit-*) --- */
-.hw-solid-sheet { display: flex; }
-.hw-solid-board.hw-solid-board { cursor: grab; }
-.hw-solid-board:active { cursor: grabbing; }
-.hw-solid-hint { position: absolute; right: 8px; bottom: 6px; font-size: 0.75em; color: #8a929b; pointer-events: none; }
-.hw-solid-palette { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
-.hw-solid-palette .hw-circuit-pal svg { width: 40px; height: 34px; }
-.hw-solid-dims, .hw-solid-viewopts { display: flex; flex-direction: column; gap: 4px; }
-.hw-solid-viewopts:empty { display: none; }
+
+.hw-solid-dims { display: flex; flex-direction: column; gap: 4px; }
+
 .hw-solid-dim { display: flex; align-items: center; gap: 8px; }
 .hw-solid-dim-label { flex: 0 0 110px; color: var(--text-muted); font-size: 0.85em; }
 .hw-solid-dim input[type=range] { flex: 1 1 0; min-width: 0; }
-.hw-solid-dim input[type=number] { flex: 0 0 64px; width: 64px; }
+.hw-solid-dim-val { flex: 0 0 56px; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.9em; }
 .hw-solid-seg { display: flex; flex-wrap: wrap; gap: 4px; }
 .hw-solid-seg button { flex: 1 0 auto; padding: 0 10px; }
 .hw-solid-seg button.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
-.hw-solid-check { display: flex; align-items: center; gap: 6px; font-size: 0.9em; }
+
+.hw-solid-sub { font-size: 0.8em; color: var(--text-muted); margin-top: 2px; }
+.hw-solid-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px; }  /* room for the ring of the chosen color (the panel scrolls, so it clips what sticks out) */
+button.hw-solid-swatch.hw-solid-swatch, label.hw-solid-swatch.hw-solid-swatch {
+    flex: 0 0 24px; width: 24px; height: 24px; min-width: 0; min-height: 0; padding: 0; margin: 0;
+    border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); box-shadow: none; cursor: pointer;
+    background: var(--hw-sw, transparent); display: inline-flex; align-items: center; justify-content: center;
+}
+button.hw-solid-swatch.hw-solid-swatch:hover, label.hw-solid-swatch.hw-solid-swatch:hover { transform: scale(1.1); }
+.hw-solid-swatch.hw-solid-swatch.is-active { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 4px var(--interactive-accent); }
+/* another color: a round "+" (shows the chosen color once picked); the real color input is invisible on top */
+label.hw-solid-other.hw-solid-other { position: relative; background: var(--hw-sw, var(--background-modifier-hover)); border: 1px dashed var(--text-faint); color: var(--text-muted); font-size: 15px; line-height: 1; }
+.hw-solid-other input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: none; }
+.hw-solid-dim input[type=range]:disabled { opacity: 0.4; }
 @media (max-width: 899px), (orientation: portrait) {
-    .hw-solid-palette { grid-auto-columns: minmax(64px, 1fr); }
+    
     .hw-solid-dim-label { flex-basis: 90px; }
 }
+
+
+/* ============================================================
+   Insert solid: preview | strip of solids | options; view, edges and size under ⚙
+   ============================================================ */
+.hw-solid-modal { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.hw-sm-main { flex: 1 1 auto; min-height: 0; display: flex; gap: 10px; }
+.hw-sm-preview { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; background: #fff; border: 1px solid var(--background-modifier-border); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+.hw-sm-board { flex: 1 1 0; width: 100%; min-height: 0; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.hw-sm-board:active { cursor: grabbing; }
+.hw-sm-strip { flex: 0 0 58px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding: 2px; }
+button.hw-sm-kind.hw-sm-kind { flex: 0 0 48px; width: 52px; height: 48px; padding: 3px; display: flex; align-items: center; justify-content: center; box-shadow: none; }
+.hw-sm-kind svg { width: 40px; height: 38px; }
+button.hw-sm-kind.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.hw-sm-opts { flex: 0 0 290px; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.hw-sm-title { font-size: 1.1em; font-weight: 600; }
+.hw-sm-bar { flex: 0 0 auto; }
+.hw-sm-bar .hw-circuit-icon.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.modal.mod-circuit .modal-content { position: relative; }
+/* ⚙ options of the solid and circuit dialogs (gearPopover.ts) */
+.hw-gear-pop { position: absolute; z-index: 7; width: 280px; max-width: calc(100% - 8px); display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border); border-radius: 10px; box-shadow: var(--shadow-l); }
+.hw-circuit-bar .hw-circuit-icon.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+/* "Drag to rotate" on the preview */
+.hw-solid-badge { position: absolute; left: 8px; top: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px;
+    font-size: 0.8em; font-weight: 500; color: #24292f; background: rgba(255, 255, 255, 0.92); border: 1px solid rgba(0, 0, 0, 0.18); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); pointer-events: none; }
+.hw-solid-badge-icon { display: inline-flex; color: #0969da; }
+.hw-solid-badge-icon svg { width: 16px; height: 16px; }
+/* Color parts: the banner over the preview */
+.hw-sm-paintbar { position: relative; flex: 0 0 auto; margin: 8px 8px 0; z-index: 3; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 2px 10px; border-radius: 10px;
+    background: var(--background-primary); border: 2px solid var(--interactive-accent); box-shadow: var(--shadow-s); }
+.hw-sm-paintbar-head { display: flex; align-items: center; gap: 8px; }
+.hw-sm-paintbar-icon { display: inline-flex; color: var(--interactive-accent); }
+.hw-sm-paintbar-icon svg { width: 18px; height: 18px; }
+.hw-sm-paintbar-text { flex: 1 1 auto; font-weight: 600; font-size: 0.9em; }
+.hw-sm-paintbar .hw-solid-swatches { padding: 4px 2px; }
+.hw-sm-board.is-painting { cursor: crosshair; }
+.hw-sm-board.is-painting:active { cursor: crosshair; }
+/* narrow window or portrait (tablet): as the circuit editor – the preview on top, the solids in a row, the options below */
+@media (max-width: 899px), (orientation: portrait) {
+    .hw-sm-main { flex-direction: column; }
+    .hw-sm-preview { flex: 0 0 42vh; min-height: 200px; }
+    .hw-sm-strip { flex: 0 0 auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+    button.hw-sm-kind.hw-sm-kind { flex: 0 0 52px; }
+    .hw-sm-opts { flex: 1 1 auto; padding-right: 0; }
+}
+
+
+/* ============================================================
+   Settings: categories in a list on the left (with search), the chosen category on the right;
+   on a narrow screen the list first and a category over it ("← Settings")
+   ============================================================ */
+.hw-set { display: flex; gap: 0; min-height: 60vh; align-items: stretch; }
+.hw-set-nav { flex: 0 0 215px; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 10px 12px 0; border-right: 1px solid var(--background-modifier-border); }
+.hw-set-search-wrap { position: relative; }
+.hw-set-search.hw-set-search { width: 100%; padding-right: 30px; }
+.hw-set-search::-webkit-search-cancel-button { display: none; -webkit-appearance: none; appearance: none; }
+button.hw-set-search-clear.hw-set-search-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: none; width: 24px; height: 24px; min-height: 0; padding: 0;
+    align-items: center; justify-content: center; border-radius: 50%; border: none; box-shadow: none; background: transparent; color: var(--text-muted); cursor: pointer; }
+button.hw-set-search-clear.is-shown { display: inline-flex; }
+button.hw-set-search-clear:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.hw-set-search-clear svg { width: 15px; height: 15px; }
+.hw-set-list { display: flex; flex-direction: column; gap: 1px; }
+button.hw-set-item.hw-set-item { display: flex; align-items: center; gap: 10px; justify-content: flex-start; width: 100%; height: auto; min-height: 40px; padding: 6px 10px; border-radius: 6px;
+    background: transparent; box-shadow: none; border: none; color: var(--text-normal); font-size: 0.92em; text-align: left; cursor: pointer; white-space: normal; }
+.hw-set-item > span:last-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+button.hw-set-item:hover { background: var(--background-modifier-hover); }
+button.hw-set-item.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.hw-set-item .hw-set-icon { display: inline-flex; flex: 0 0 30px; width: 30px; height: 30px; aspect-ratio: 1 / 1; color: var(--interactive-accent); }
+.hw-set-item.is-active .hw-set-icon { color: inherit; }
+.hw-set-item .hw-set-icon svg { width: 17px; height: 17px; }
+/* groups: a click unfolds their pages under them */
+.hw-set-group { display: flex; flex-direction: column; gap: 1px; }
+.hw-set-group-head > span.hw-set-chevron { display: inline-flex; flex: 0 0 auto; color: var(--text-faint); transition: transform 0.15s ease; }
+.hw-set-chevron svg { width: 15px; height: 15px; }
+.hw-set-group.is-expanded > .hw-set-group-head .hw-set-chevron { transform: rotate(90deg); }
+button.hw-set-item.hw-set-group-head { font-weight: 600; }
+.hw-set-group-head > span:nth-child(2) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.hw-set-subitems { display: none; flex-direction: column; gap: 1px; padding-left: 20px; margin-left: 15px; border-left: 1px solid var(--background-modifier-border); }
+.hw-set-group.is-expanded > .hw-set-subitems { display: flex; }
+button.hw-set-item.hw-set-subitem { min-height: 34px; padding: 4px 8px; }
+.hw-set-subitem .hw-set-icon.hw-set-icon { flex-basis: 22px; width: 22px; height: 22px; }
+.hw-set-subitem .hw-set-icon svg { width: 15px; height: 15px; }
+.hw-set-pane { flex: 1 1 0; min-width: 0; padding: 0 0 12px 16px; }
+.hw-set-heading.setting-item { padding-top: 0; border-top: none; }
+.hw-set-heading .setting-item-name { font-size: 1.3em; }
+.hw-set-back { display: none; margin-bottom: 8px; }
+.hw-set-nomatch { color: var(--text-muted); padding: 12px 0; }
+details.hw-set-adv { margin-top: 18px; border-top: 1px solid var(--background-modifier-border); padding-top: 8px; }
+details.hw-set-adv > summary { cursor: pointer; color: var(--text-muted); font-weight: 600; font-size: 0.9em; padding: 4px 0; }
+/* search: all matching pages one under another, each with its heading */
+.hw-set.is-search button.hw-set-item.is-active { background: transparent; color: var(--text-normal); }
+.hw-set.is-search .hw-set-page { margin-bottom: 18px; }
+/* narrow */
+.hw-set.is-narrow { display: block; }
+.hw-set.is-narrow .hw-set-nav { border-right: none; padding-right: 0; }
+.hw-set.is-narrow .hw-set-pane { padding-left: 0; }
+.hw-set.is-narrow:not(.is-open) .hw-set-pane { display: none; }
+.hw-set.is-narrow.is-open:not(.is-search) .hw-set-list { display: none; }
+.hw-set.is-narrow.is-open .hw-set-back { display: inline-flex; }
+.hw-set.is-narrow.is-search .hw-set-back { display: none; }
+.hw-set.is-narrow.is-search .hw-set-list { display: none; }
+/* the settings of this plugin use the whole width of the settings window (the list and the page side by side) */
+.vertical-tab-content-container .vertical-tab-content.hw-settings-wide { max-width: none; width: 100%; margin-left: 0; margin-right: 0; }
+.vertical-tab-content.hw-settings-wide .hw-set { width: 100%; }
+/* Settings pages: a setting whose controls do not fit next to its description puts them on a line of their own
+   (the description keeps the whole width instead of being squeezed into a narrow column) */
+.hw-set-pane .hw-set-body { padding: 0; }
+.hw-set-pane .setting-item { flex-wrap: wrap; column-gap: 16px; row-gap: 8px; }
+.hw-set-pane .setting-item-info { flex: 1 1 240px; min-width: 0; margin-right: 0; }
+/* a narrow window / a phone: Obsidian may lay a setting out as a column – then a flex-basis would be a height
+   (a gap of half the screen between the description and the buttons), so the description takes just its own size */
+.hw-set.is-narrow .hw-set-pane .setting-item-info, .is-mobile .hw-set-pane .setting-item-info { flex: 0 1 auto; width: 100%; }
+.hw-set.is-narrow .hw-set-pane .setting-item-control, .is-mobile .hw-set-pane .setting-item-control { flex: 0 0 auto; margin-left: 0; justify-content: flex-start; }
+.hw-set .setting-item.hw-search-miss, .hw-set details.hw-search-miss { display: none; }
+/* while searching only the matching settings show (no notes, previews or chip lists) */
+.hw-set.is-search .hw-set-body > :not(.setting-item) { display: none; }
+.hw-set-pane .setting-item-control { flex: 0 1 auto; max-width: 100%; min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.hw-set-pane .setting-item-control button { white-space: nowrap; }
+.hw-set-pane .setting-item-control select { max-width: 100%; }
+.hw-set-pane .setting-item-name, .hw-set-pane .setting-item-description { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+.hw-set-pane .setting-item-heading { flex-wrap: nowrap; }
+.hw-set-pane .setting-item-heading .setting-item-control { display: none; }
+.hw-set-pane .hw-set-body > .hw-set-note { margin: 10px 0 6px; }

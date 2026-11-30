@@ -1,4 +1,7 @@
 import type { PlotSpec } from './math/plot';
+import type { SolidSpec } from './solid/types';
+import type { Circuit } from './circuit/types';
+import type { CircuitLook } from './circuit/circuitModal';
 import { PageTemplate } from './templates';
 import type { PageFormat } from './pageFormat';
 
@@ -16,23 +19,33 @@ export interface Stroke {
     fillAlpha?: number;   // fill opacity 0–1 of a filled shape (missing = 1, solid)
     noLine?: boolean;     // filled shape drawn without its outline
     fill?: boolean;
-    fillColor?: string;   // fill colour of a filled shape (missing = the outline colour)
+    fillColor?: string;   // fill color of a filled shape (missing = the outline color)
     arrow?: boolean;
     poly?: boolean;       // freehand stroke drawn as a polyline (pieces of cut shapes)
     closed?: boolean;     // poly: closed polygon (a shape split in two or stretched after rotating) – may have fill,
                           // fillColor, fillAlpha, noLine like the shapes
-    rot?: number;         // rotation of a rectangle / ellipse / triangle around its centre (radians)
+    rot?: number;         // rotation of a rectangle / ellipse / triangle around its center (radians)
     g?: string;           // group: items with the same g are selected and moved together (format v3)
     lock?: boolean;       // locked: cannot be selected, moved or erased (format v3)
     alpha?: number;       // pen opacity 0.1–1 (missing = 1, fully opaque)
     round?: boolean;      // highlighter: round ends and corners like a marker (missing = flat ends)
+    src?: StrokeSource;   // first stroke of an inserted 3D solid / circuit: what it was drawn from (allows editing it later)
+    sid?: string;         // every stroke of such a drawing: the drawing's id (see view/drawingSource.ts)
 }
+/**
+ * What an inserted drawing was made from (kept on its first stroke). `ink` / `width`: the pen color and line width
+ * used for it, so an edited drawing looks the same. `id`: the drawing's id (`sid` of its strokes); `n` / `pts`: how many
+ * strokes and points it had – when they differ, part of it was erased and it is no longer offered for editing.
+ */
+export type StrokeSource = { id: string; n: number; pts: number; ink: string; width: number } & (
+    | { type: 'solid'; spec: SolidSpec }
+    | { type: 'circuit'; circuit: Circuit; look: CircuitLook });
 export interface ImageItem {
     id: string;
     path?: string;   // file path in the vault (preferred)
     data?: string;   // data URL – only when the file could not be saved
     x: number; y: number; w: number; h: number;
-    rot?: number;    // rotation around the centre (radians)
+    rot?: number;    // rotation around the center (radians)
     plot?: PlotSpec; // function plot – allows editing it later
     g?: string;      // group (format v3)
     lock?: boolean;  // locked (format v3)
@@ -43,7 +56,7 @@ export interface PageData {
     bgPath?: string;    // page background (imported PDF) as a file in the vault
     bgImage?: string;   // old format: base64
     tpl?: PageTemplate; // pattern of this page (when different from the note default)
-    paper?: string;     // paper colour of this page (#rrggbb)
+    paper?: string;     // paper color of this page (#rrggbb)
     w?: number;         // page width (logical units; missing = A4 portrait, 800) – format v4
     h?: number;         // page height (missing = 1131)
     endless?: boolean;  // endless page: grows down by itself when you write near its bottom edge
@@ -89,7 +102,7 @@ export type HistoryEntry =
     | { type: 'order'; page: number; before: ItemLists; after: ItemLists }
     | { type: 'multiMove'; page: number; moves: { strokes: Stroke[]; images: ImageItem[]; dx: number; dy: number }[] };
 
-/** Change of item attributes (colour, width, group, lock) – state before and after. */
+/** Change of item attributes (color, width, group, lock) – state before and after. */
 export interface AttrChange { item: Stroke | ImageItem; before: Record<string, unknown>; after: Record<string, unknown>; }
 /** Order of page items (for undoing "bring to front / send to back"). */
 export interface ItemLists { strokes: Stroke[]; images: ImageItem[]; }

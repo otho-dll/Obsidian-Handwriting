@@ -20,10 +20,10 @@ export default {
         domain: 'handwriting.anulab.tech',
         /** Browser tab title (short – tabs are narrow) and search-engine description of the landing page. */
         title: 'Handwritten Notebook',
-        description: 'An Obsidian plugin for pen-first handwritten notes, made with engineering students in mind: pressure ink, shapes, a circuit diagram builder, calculator, function plots, PDF import and export and version history. Try the live demo in your browser.',
+        description: 'An Obsidian plugin for pen-first handwritten notes, made with engineering students in mind: pressure ink, shapes, a circuit diagram builder, 3D solids, calculator, function plots, PDF import and export and version history. Try the live demo in your browser.',
         /** Project name (intro section, demo header). */
         name: 'Handwritten Notebook',
-        /** Colour of the browser UI on phones. */
+        /** Color of the browser UI on phones. */
         themeColor: '#4f7552',
     },
 
@@ -44,8 +44,8 @@ export default {
     /** Section 1 – the first screen. */
     hero: {
         /** What the plugin is, under the name. */
-        about: 'An Obsidian plugin for writing by hand on real pages, made with engineering students in mind (and useful for everyone else): a circuit diagram builder, function plots, a scientific calculator, shapes and PDFs, all saved as open JSON in your vault.',
-        /** The big button in the accent colour. */
+        about: 'An Obsidian plugin for writing by hand on real pages, made with engineering students in mind (and useful for everyone else): a circuit diagram builder, 3D solids, function plots, a scientific calculator, shapes and PDFs, all saved as open JSON in your vault.',
+        /** The big button in the accent color. */
         demo: { label: 'Try the live demo', href: '{{links.demo}}'},
         /** Smaller links in one row under it. */
         links: [
@@ -66,13 +66,13 @@ export default {
             { icon: 'shapes', title: 'Shapes', text: 'Lines, arrows, right-angle paths, rectangles, ellipses and triangles with dashes, fills and separate outline and fill colors.' },
             { icon: 'lasso', title: 'Lasso selection', text: 'Move, scale, stretch, rotate, split, recolor, group and lock, even onto another page.' },
             { icon: 'pages', title: 'Pages panel', text: 'Thumbnails and sections: jump to, reorder, duplicate or restyle pages – or see two pages side by side.' },
-            { icon: 'pagestyle', title: 'Page styles', text: 'Portrait, landscape or endless; dots, lines, grid, Cornell, music staff and more.' },
+            { icon: 'pagestyle', title: 'Page styles', text: 'Portrait, landscape or endless; dots, lines, grid, Cornell, music staff and more – or a dark note with black pages and a white pen, also in PDF.' },
             { icon: 'image', title: 'Images & PDFs', text: 'Paste, crop and rotate images; import a PDF and write on it.' },
-            { icon: 'circuit', title: 'Circuit diagrams', text: 'Build a schematic in seconds with the pen – resistors, coils, capacitors, sources and meters – and it lands in your note as ordinary strokes you can erase and write on.' },
-            { icon: 'solid', title: '3D solids', text: 'Cubes, cylinders, cones, spheres, tori, prisms and more in isometric, dimetric, oblique, perspective or three orthographic views – with dashed hidden edges and centre lines, as strokes you can erase.' },
+            { icon: 'circuit', title: 'Circuit diagrams', text: 'Build a schematic in seconds with the pen – resistors, coils, capacitors, sources and meters – and it lands in your note in black, as ordinary strokes you can erase and write on.' },
+            { icon: 'solid', title: '3D solids', text: 'Cubes, cylinders, cones, spheres, tori, prisms and more, isometric or rotated freely – with dashed hidden edges, center lines, shading in clear tones and colored parts, as strokes you can erase and edit later.' },
             { icon: 'plot', title: 'Calculator & plots', text: 'Scientific calculator with units and matrices; editable function plots.' },
             { icon: 'history', title: 'Export & history', text: 'PDF export with bookmarks, printing, and automatic version history.' },
-            { icon: 'phone', title: 'Tablets & OLED care', text: 'Palm rejection, pinch zoom, pen button, dark paper and burn-in protection.' },
+            { icon: 'phone', title: 'Tablets & OLED care', text: 'Palm rejection, pinch zoom, pen button and radial menu, dark pages and burn-in protection.' },
         ],
     },
 
@@ -90,7 +90,7 @@ export default {
     aiNotice: {
         title: 'Made with AI',
         lead: 'This project is entirely vibe-coded using Claude Code.',
-        text: 'This plugin started with frustraion with the current tools. I wanted handwritten notes along side regular ones hence the obsidian extension (I love markdown <3). I have been vibecoding it bc of lack of time, studies and stuff but after thinking about it for a long while I decided to plublish it for others to use. Bc of its vibecoded nature there are gonna be bugs and rough edges so any and all feedback is deeply appreciated.',
+        text: 'This plugin started with frustration with the current tools. I wanted handwritten notes alongside regular ones hence the obsidian extension (I love markdown <3). I have been vibecoding it bc of lack of time, studies and stuff but after thinking about it for a long while I decided to publish it for others to use. Bc of its vibecoded nature there are gonna be bugs and rough edges so any and all feedback is deeply appreciated.',
     },
 
     install: {

@@ -1,14 +1,27 @@
 import { defineMixin } from './mixin';
 import { Stroke } from '../types';
+import { newId } from '../utils';
 import { CircuitModal, newCircuitSession, type CircuitLook } from '../circuit/circuitModal';
 import { circuitToPolylines } from '../circuit/geometry';
+import { cloneCircuit } from '../circuit/ops';
 import { dropDegenerate, resample } from '../circuit/resample';
 import type { Circuit } from '../circuit/types';
+import type { Polyline } from '../circuit/font';
+import { markDrawing, placeLike, strokesBox, type DrawingPlace } from './drawingSource';
+
+/** Circuits are always drawn in black (white in a dark note), whatever the pen color (inserting and Update). */
+export const CIRCUIT_INK = '#000000';
 
 /** Distance between points of an inserted stroke (page units) – the eraser cuts strokes point by point. */
 const RESAMPLE_STEP = 3;
 
-/** "Insert circuit": a schematic editor whose result lands in the note as ordinary pen strokes. */
+const plBox = (pls: Polyline[]) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const pl of pls) for (const [x, y] of pl) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    return { x0, y0, x1, y1 };
+};
+
+/** "Insert circuit": a schematic editor whose result lands in the note as ordinary pen strokes (one group). */
 export const circuitInsertMixin = defineMixin({
     insertCircuit() {
         if (!this.canEdit()) return;
@@ -19,6 +32,17 @@ export const circuitInsertMixin = defineMixin({
         new CircuitModal(this.app, plugin.circuitSession, (c, look) => this.placeCircuit(c, look)).open();
     },
 
+    /** Pen strokes of a circuit's polylines, placed by `at`. */
+    circuitStrokes(pls: Polyline[], at: DrawingPlace, width: number, ink: string, g: string): Stroke[] {
+        const strokes: Stroke[] = [];
+        for (const pl of pls) {
+            const pts = resample(pl.map(([x, y]) => [at.ax + (x - at.ox) * at.k, at.ay + (y - at.oy) * at.k] as [number, number]), RESAMPLE_STEP);
+            if (pts.length < 2) continue;
+            strokes.push({ points: pts.map(([x, y]) => this.mkPoint(x, y)), color: ink, width, isHighlighter: false, g });
+        }
+        return strokes;
+    },
+
     /** Converts the circuit to pen strokes, puts them in the middle of the view (one undo step) and selects them. */
     placeCircuit(c: Circuit, look: CircuitLook) {
         const pageIndex = this.pageIndexAtViewCenter();
@@ -27,24 +51,20 @@ export const circuitInsertMixin = defineMixin({
         const pls = dropDegenerate(circuitToPolylines(c, { dots: look.dots }));
         if (!pls.length) return;
 
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (const pl of pls) for (const [x, y] of pl) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-        // 1 editor px = 1 page unit at "Standard size"; shrink to fit the page if needed.
+        const { x0, y0, x1, y1 } = plBox(pls);
+        // 1 editor px = 1 page unit (resized in the note afterwards); shrink to fit the page if needed.
         const pw = this.pageW(pageIndex), ph = this.pageH(pageIndex), margin = 20;
-        const k = Math.min(look.size, (pw - 2 * margin) / Math.max(1, x1 - x0), (ph - 2 * margin) / Math.max(1, y1 - y0));
+        const k = Math.min(1, (pw - 2 * margin) / Math.max(1, x1 - x0), (ph - 2 * margin) / Math.max(1, y1 - y0));
         const center = this.getVisibleCenter(pageIndex);
         const w = (x1 - x0) * k, h = (y1 - y0) * k;
         const left = Math.max(margin, Math.min(pw - margin - w, center.x - w / 2));
         const top = Math.max(margin, Math.min(ph - margin - h, center.y - h / 2));
 
         const width = this.penSizes[look.line] ?? this.penSizes[this.sizeMem.pen];
-        const strokes: Stroke[] = [];
-        for (const pl of pls) {
-            const pts = resample(pl.map(([x, y]) => [left + (x - x0) * k, top + (y - y0) * k] as [number, number]), RESAMPLE_STEP);
-            if (pts.length < 2) continue;
-            strokes.push({ points: pts.map(([x, y]) => this.mkPoint(x, y)), color: this.penColor, width, isHighlighter: false });
-        }
+        const ink = this.noteInk(CIRCUIT_INK);
+        const strokes = this.circuitStrokes(pls, { ox: x0, oy: y0, k, ax: left, ay: top }, width, ink, newId());
         if (!strokes.length) return;
+        markDrawing(strokes, { type: 'circuit', circuit: cloneCircuit(c), look: { ...look }, ink, width, id: newId(), n: 0, pts: 0 });
 
         page.strokes.push(...strokes);
         this.pushHistoryAction({ type: 'paste', page: pageIndex, strokes, images: [] });
@@ -53,6 +73,25 @@ export const circuitInsertMixin = defineMixin({
         this.selection = { page: pageIndex, strokes: [...strokes], images: [] };
         this.updateSelectionUI();
         this.redrawPage(pageIndex);
+    },
+
+    /** "Edit circuit…": the editor with the circuit as it was; the new drawing keeps the place and size on the page. */
+    editSelectedCircuit() {
+        const sel = this.selection, found = this.selectionSource();
+        if (!sel || !found || found.src.type !== 'circuit' || !this.canEdit()) return;
+        const src = found.src, { width } = this.sourceLook(src), ink = this.noteInk(CIRCUIT_INK);
+        const pageIndex = sel.page, old = found.strokes;
+        const g = old.find(s => s.g)?.g ?? newId();
+        const session = { circuit: cloneCircuit(src.circuit), hist: [], redo: [], look: { ...src.look } };
+        new CircuitModal(this.app, session, (c, look) => {
+            const pls = dropDegenerate(circuitToPolylines(c, { dots: look.dots }));
+            if (!pls.length) return;
+            const place = placeLike(plBox(dropDegenerate(circuitToPolylines(src.circuit, { dots: src.look.dots }))), strokesBox(old));
+            const fresh = this.circuitStrokes(pls, place, width, ink, g);
+            if (!fresh.length) return;
+            markDrawing(fresh, { type: 'circuit', circuit: cloneCircuit(c), look: { ...look }, ink, width, id: newId(), n: 0, pts: 0 });
+            this.replaceDrawing(pageIndex, old, fresh);
+        }, true).open();
     },
 });
 export type CircuitInsertMethods = typeof circuitInsertMixin;

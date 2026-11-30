@@ -3,6 +3,9 @@
 // --- HELPER FUNCTIONS ---
 export const r2 = (n: number) => Math.round(n * 100) / 100;
 
+/** A deep copy of plain data (notes, strokes, specs – no functions, dates or undefined values). */
+export const deepClone = <T>(o: T): T => JSON.parse(JSON.stringify(o)) as T;
+
 export function mimeFromPath(path: string): string {
     const ext = path.split('.').pop()?.toLowerCase();
     if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';

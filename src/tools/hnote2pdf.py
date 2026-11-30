@@ -24,11 +24,13 @@ The .hnote file format (JSON) – in short (full description: src/format.ts, src
                        "round": true (highlighter with round ends),
                        "shape": "line"|"rect"|"ellipse"|"triangle", "right": true (right triangle), "dash": "dashed"|"dotted"|"dashdot", "fill": true, "fillColor": "#2563eb", "fillAlpha": 0.25, "noLine": true,
                        "arrow": true, "rot": 0.3, "poly": true, "closed": true (poly: closed polygon, may have fill / fillColor / fillAlpha / noLine),
+                       "src": { "type": "solid"|"circuit", … } (first stroke of an inserted 3D solid / circuit:
+                               what it was drawn from, for editing it in the plugin – ignored here),
                        "isEraser": true (old – skipped) } ],
         "images":  [ { "path": "@/attachments/abc.png" | "Folder/image.png", "data": "data:image/…",
                        "x": 0, "y": 0, "w": 100, "h": 80, "rot": 0 } ],
         "bgPath": "@/attachments/page1.jpg",     # imported PDF page (background of the whole page)
-        "tpl": "lines", "paper": "#fffbea",       # pattern and colour of this page
+        "tpl": "lines", "paper": "#fffbea",       # pattern and color of this page
         "w": 1131, "h": 800, "endless": true,     # v4: page size (missing = A4 portrait 800×1131)
         "title": "Lecture 3",                     # v4: page title (table of contents)
         "pair": true                              # shown beside the next page in the plugin (ignored here)
@@ -57,7 +59,7 @@ PT_PER_UNIT = 595.28 / A4_W          # 1 logical unit in PDF points (A4 = 595.28
 KAPPA = 0.5522847498                 # arc approximation with a Bézier curve
 
 # ------------------------------------------------------------------------------------------------
-# Colours
+# Colors
 # ------------------------------------------------------------------------------------------------
 
 def parse_color(c, default=(0, 0, 0, 1.0)):
@@ -86,7 +88,7 @@ def parse_color(c, default=(0, 0, 0, 1.0)):
 
 
 def ink_for_paper(paper):
-    """Page pattern colours matched to the paper brightness (like inkForPaper in templates.ts)."""
+    """Page pattern colors matched to the paper brightness (like inkForPaper in templates.ts)."""
     r, g, b, _ = parse_color(paper, (255, 255, 255, 1))
     lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
     if lum < 0.45:
@@ -460,7 +462,7 @@ def draw_shape(c, s, pts):
         if fa < 1:
             c.alpha(fa)
         if s.get('fillColor'):
-            # own fill colour (otherwise the outline colour)
+            # own fill color (otherwise the outline color)
             c.color(parse_color(s.get('fillColor')), stroke=False, fill=True)
         path()
         c.add('f')
@@ -1031,7 +1033,7 @@ def convert(note_path, out_path, pattern=True, pressure=None, no_pressure=False,
     if not quiet:
         msg = '  %s -> %s (%d %s)' % (note_path, out_path, len(page_nums), 'page' if len(page_nums) == 1 else 'pages')
         if missing:
-            msg += ' – %d images not found (grey rectangles)' % missing
+            msg += ' – %d images not found (gray rectangles)' % missing
         print(msg)
     return out_path
 

@@ -50,7 +50,8 @@ export function gamma(z: number): number {
 
 function tokenize(src: string): Tok[] {
     const s = src
-        .replace(/[×·∙]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/√/g, 'sqrt').replace(/²/g, '^2').replace(/³/g, '^3');
+        .replace(/[×·∙]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/√\s*((?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[a-z_]\w*(?![\w(]))/gi, 'sqrt($1)')   // √16, √ans: the root of one number or name
+        .replace(/√/g, 'sqrt').replace(/²/g, '^2').replace(/³/g, '^3');
     const out: Tok[] = [];
     let i = 0;
     while (i < s.length) {

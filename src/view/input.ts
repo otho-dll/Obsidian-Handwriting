@@ -733,6 +733,19 @@ export const inputMixin = defineMixin({
 
             if (!isDrawing || !currentStroke) { stopInk(); return; }
             isDrawing = false;
+            // The pen's side button was pressed during this stroke (it opened the radial menu etc.): drop the stroke.
+            if (this.abortPenStroke && e.pointerType === 'pen') {
+                this.abortPenStroke = false;
+                currentStroke = null;
+                orthoDown = null; orthoSeg2 = null; orthoFirst = null;
+                liveBox = null;
+                topCtx.clearRect(0, 0, this.pageW(pageIndex), this.pageH(pageIndex));
+                topCanvas.removeClass('hw-live-highlighter');
+                stopInk();
+                this.redrawOverlay(pageIndex);
+                if (topCanvas.hasPointerCapture(e.pointerId)) topCanvas.releasePointerCapture(e.pointerId);
+                return;
+            }
 
             if (currentStroke.shape) this.posLog('shape end', e.type, 'points', currentStroke.points.length);
             // Right-angle path: a tap (no real movement) ends the path; otherwise the L (one or two segments) joins it.

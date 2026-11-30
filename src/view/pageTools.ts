@@ -2,6 +2,7 @@ import { defineMixin } from './mixin';
 import { Menu } from 'obsidian';
 import { PageTemplate, PAGE_TEMPLATES, inkForPaper, templateCssVars, TEMPLATE_CSS_VARS } from '../templates';
 import { newPage, PageFormat } from '../pageFormat';
+import { inkForNote, isDarkPaper, setNoteStyle } from '../noteTheme';
 
 export const pageToolsMixin = defineMixin({
     // --- PAGE OPERATIONS (button at the bottom of the note + "More" menu and right-click menu) ---
@@ -64,7 +65,7 @@ export const pageToolsMixin = defineMixin({
         this.applyPagesArray(next, focus, null);
     },
 
-    // --- PAGE PATTERN AND COLOUR ---
+    // --- PAGE PATTERN AND COLOR ---
     effectiveStyle(i: number): { tpl: PageTemplate; paper: string } {
         const st = this.plugin.settings;
         const d = this.noteData.defaults;
@@ -114,6 +115,40 @@ export const pageToolsMixin = defineMixin({
         }
         this.requestSave();
         this.applyAllPageStyles();
+        if (scope === 'all' && patch.paper) this.adaptInkToNote();
+    },
+
+    // --- LIGHT / DARK NOTE (noteTheme.ts) ---
+    /** A dark note: its paper (not the display mode) is dark – the pen writes white. */
+    isDarkNote(): boolean {
+        return isDarkPaper(this.noteData.defaults?.paper ?? this.plugin.settings.defaultPaper);
+    },
+
+    /** A palette color as used in this note (black ↔ white for the note's paper). */
+    noteInk(color: string): string {
+        return inkForNote(color, this.isDarkNote());
+    },
+
+    /** The pen and shape colors follow the note: white in a dark note when they were black, and back. */
+    adaptInkToNote() {
+        const pen = this.noteInk(this.penColor), shape = this.noteInk(this.shapeColor);
+        const fill = this.shapeFillColor ? this.noteInk(this.shapeFillColor) : '';
+        if (pen === this.penColor && shape === this.shapeColor && fill === this.shapeFillColor) return;
+        this.penColor = pen;
+        this.shapeColor = shape;
+        this.shapeFillColor = fill;
+        this.refreshToolbarUI?.();
+    },
+
+    /** Page style → Light / Dark: the whole note changes (paper and black ↔ white ink of every page). */
+    setNoteDark(dark: boolean) {
+        if (!this.canEdit()) return;
+        if (!setNoteStyle(this.noteData, dark, this.plugin.settings.defaultPaper)) return;
+        this.requestSave();
+        this.applyAllPageStyles();
+        this.noteData.pages.forEach((_, i) => this.redrawPage(i));
+        this.adaptInkToNote();
+        this.refreshToolbarUI?.();
     },
 
     pageIndexAtViewCenter(): number {

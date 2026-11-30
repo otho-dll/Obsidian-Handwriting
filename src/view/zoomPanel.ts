@@ -3,8 +3,8 @@ import { Notice } from 'obsidian';
 
 /**
  * Zoom button on the toolbar: shows the current zoom (e.g. "135%"). Clicking opens a small panel:
- *  − / + (by 10%), "Fit width", "100%", favourite zoom levels (up to 4, saved with one tap)
- *  and an option to open notes at the first favourite zoom.
+ *  − / + (by 10%), "Fit width", "100%", favorite zoom levels (up to 4, saved with one tap)
+ *  and an option to open notes at the first favorite zoom.
  */
 export const MAX_ZOOM_PRESETS = 4;
 const pct = (z: number) => `${Math.round(z * 100)}%`;
@@ -12,18 +12,18 @@ const pct = (z: number) => `${Math.round(z * 100)}%`;
 const sameZoom = (a: number, b: number) => Math.round(a * 100) === Math.round(b * 100);
 
 export const zoomPanelMixin = defineMixin({
-    /** Favourite zoom levels (sorted ascending). */
+    /** Favorite zoom levels (sorted ascending). */
     zoomPresets(): number[] { return this.plugin.settings.zoomPresets; },
 
     saveZoomPreset() {
         const st = this.plugin.settings;
         const z = Math.round(this.currentZoom * 100) / 100;
-        if (st.zoomPresets.some(p => sameZoom(p, z))) { new Notice(`${pct(z)} is already a favourite.`); return; }
+        if (st.zoomPresets.some(p => sameZoom(p, z))) { new Notice(`${pct(z)} is already a favorite.`); return; }
         if (st.zoomPresets.length >= MAX_ZOOM_PRESETS) st.zoomPresets.shift();
         st.zoomPresets = [...st.zoomPresets, z].sort((a, b) => a - b);
         void this.plugin.saveSettings();
         this.refreshZoomPanel();
-        new Notice(`Favourite zoom saved: ${pct(z)}`);
+        new Notice(`Favorite zoom saved: ${pct(z)}`);
     },
 
     removeZoomPreset(z: number) {
@@ -34,7 +34,7 @@ export const zoomPanelMixin = defineMixin({
         this.refreshZoomPanel();
     },
 
-    /** Go to a favourite zoom (command: the first in the list, or the next one on repeated calls). */
+    /** Go to a favorite zoom (command: the first in the list, or the next one on repeated calls). */
     cycleZoomPreset() {
         const list = this.plugin.settings.zoomPresets;
         if (list.length === 0) { this.saveZoomPreset(); return; }
@@ -78,7 +78,7 @@ export const zoomPanelMixin = defineMixin({
         this.zoomPanel = null;
     },
 
-    /** "+ Save x%" button: shows the current zoom and is hidden when that zoom is already a favourite. */
+    /** "+ Save x%" button: shows the current zoom and is hidden when that zoom is already a favorite. */
     updateZoomAddButton(add: HTMLElement) {
         const t = `+ Save ${pct(this.currentZoom)}`;
         if (add.textContent !== t) add.textContent = t;
@@ -115,7 +115,7 @@ export const zoomPanelMixin = defineMixin({
         const hundred = quick.createEl('button', { text: '100%' });
         hundred.onclick = () => this.zoomKeepingCenter(1);
 
-        panel.createDiv({ cls: 'hw-menu-title', text: 'Favourites' });
+        panel.createDiv({ cls: 'hw-menu-title', text: 'Favorites' });
         const favs = panel.createDiv({ cls: 'hw-zoom-favs' });
         for (const z of st.zoomPresets) {
             const chip = favs.createDiv({ cls: 'hw-zoom-chip' });
@@ -128,7 +128,7 @@ export const zoomPanelMixin = defineMixin({
             rm.onclick = () => this.removeZoomPreset(z);
         }
         const add = favs.createEl('button', { cls: 'hw-zoom-add' });
-        add.setAttribute('aria-label', 'Save the current zoom as a favourite');
+        add.setAttribute('aria-label', 'Save the current zoom as a favorite');
         add.onclick = () => this.saveZoomPreset();
         this.updateZoomAddButton(add);
         if (st.zoomPresets.length === 0) panel.createDiv({ cls: 'hw-zoom-hint', text: 'Save the zoom you like to write at – one tap brings it back.' });

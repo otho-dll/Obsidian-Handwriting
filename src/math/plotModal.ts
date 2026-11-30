@@ -1,6 +1,7 @@
 import { App, Modal, Notice } from 'obsidian';
 import { Plot2D, Plot3D, PlotSpec, PLOT_COLORS, defaultPlot2D, defaultPlot3D, plotToPng, renderPlot, validatePlot, autoYRange, findPeriod, piText, CurveType, FitType, PlotSize } from './plot';
 import { compile } from './expression';
+import { deepClone } from '../utils';
 
 /** Dialog for inserting / editing a function plot (2D: y=f(x), 3D: z=f(x,y)) with a live preview. */
 export class PlotModal extends Modal {
@@ -15,8 +16,8 @@ export class PlotModal extends Modal {
 
     constructor(app: App, initial: PlotSpec | null, private onSubmit: (spec: PlotSpec, png: Blob) => void | Promise<void>) {
         super(app);
-        this.p2 = initial?.kind === '2d' ? structuredCloneSafe(initial) : defaultPlot2D();
-        this.p3 = initial?.kind === '3d' ? structuredCloneSafe(initial) : defaultPlot3D();
+        this.p2 = initial?.kind === '2d' ? deepClone(initial) : defaultPlot2D();
+        this.p3 = initial?.kind === '3d' ? deepClone(initial) : defaultPlot3D();
         this.kind = initial?.kind ?? '2d';
         this.editing = !!initial;
     }
@@ -61,7 +62,7 @@ export class PlotModal extends Modal {
         if (err) { new Notice(err); return; }
         const png = await plotToPng(this.spec, 2);
         if (!png) { new Notice('Could not render the plot.'); return; }
-        await this.onSubmit(structuredCloneSafe(this.spec), png);
+        await this.onSubmit(deepClone(this.spec), png);
         this.close();
     }
 
@@ -284,4 +285,3 @@ export class PlotModal extends Modal {
     }
 }
 
-function structuredCloneSafe<T>(o: T): T { return JSON.parse(JSON.stringify(o)) as T; }

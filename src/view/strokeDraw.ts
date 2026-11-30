@@ -117,7 +117,7 @@ export const strokeDrawMixin = defineMixin({
             ctx.translate(cx, cy);
             ctx.rotate(stroke.rot!);
         }
-        // Coordinates relative to the centre when the shape is rotated
+        // Coordinates relative to the center when the shape is rotated
         const ox = rotated ? cx : 0, oy = rotated ? cy : 0;
         const ax = p0.x - ox, ay = p0.y - oy, bx = p1.x - ox, by = p1.y - oy;
 
@@ -140,10 +140,10 @@ export const strokeDrawMixin = defineMixin({
         }
         const filled = !!stroke.fill && stroke.shape !== 'line';
         if (filled) {
-            // Light fill: the colour with reduced opacity; the outline stays fully opaque.
+            // Light fill: the color with reduced opacity; the outline stays fully opaque.
             const a = ctx.globalAlpha;
             ctx.globalAlpha = a * Math.max(0, Math.min(1, stroke.fillAlpha ?? 1));
-            if (stroke.fillColor) ctx.fillStyle = stroke.fillColor;   // own fill colour (otherwise the outline colour)
+            if (stroke.fillColor) ctx.fillStyle = stroke.fillColor;   // own fill color (otherwise the outline color)
             ctx.fill();
             ctx.fillStyle = stroke.color;
             ctx.globalAlpha = a;
@@ -237,7 +237,7 @@ export const strokeDrawMixin = defineMixin({
     },
 
     /**
-     * Variable-width stroke as one filled shape built along the smoothed centre line with a smoothly
+     * Variable-width stroke as one filled shape built along the smoothed center line with a smoothly
      * changing width (see outlinePath). Everything is filled with a single fill() call – no width steps
      * and no seams between segments. The finished shape is cached (Path2D).
      */

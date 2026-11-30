@@ -1,13 +1,13 @@
 import { defineMixin } from './mixin';
 import { Menu, setIcon } from 'obsidian';
-import { newId } from '../utils';
+import { deepClone, newId } from '../utils';
 import { Point, Stroke, ImageItem, BBox, AttrChange, HistoryEntry } from '../types';
 
 type Item = Stroke | ImageItem;
 interface Unit { strokes: Stroke[]; images: ImageItem[]; b: BBox; }
 export type AlignMode = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom' | 'distH' | 'distV';
 
-/** Selection editing: colour and thickness, groups, layer order, duplicating, locking and aligning. */
+/** Selection editing: color and thickness, groups, layer order, duplicating, locking and aligning. */
 export const selectionEditMixin = defineMixin({
     // --- HIT TESTING AND GROUPS ---
 
@@ -121,7 +121,7 @@ export const selectionEditMixin = defineMixin({
         const last = this.undoStack[this.undoStack.length - 1];
         const now = Date.now();
         if (mergeKey && last && last === this.lastAttrEntry?.entry && this.lastAttrEntry.key === mergeKey && now - this.lastAttrEntry.at < 2500 && last.type === 'attrs') {
-            // Consecutive colour slider moves: one undo step (the "before" state stays from the first change).
+            // Consecutive color slider moves: one undo step (the "before" state stays from the first change).
             for (const c of changes) {
                 const prev = last.changes.find(x => x.item === c.item);
                 if (prev) prev.after = { ...prev.after, ...c.after }; else last.changes.push(c);
@@ -152,12 +152,12 @@ export const selectionEditMixin = defineMixin({
         return s.every(x => x.color.toLowerCase() === c) ? c : null;
     },
 
-    /** Selected filled shapes (rectangles / ellipses) – the ones with a separate fill colour. */
+    /** Selected filled shapes (rectangles / ellipses) – the ones with a separate fill color. */
     selectionFilledShapes(): Stroke[] {
         return (this.selection?.strokes ?? []).filter(x => this.isFilledArea(x));
     },
 
-    /** Shared fill colour of the selected filled shapes (the outline colour when they have none); null = mixed / none. */
+    /** Shared fill color of the selected filled shapes (the outline color when they have none); null = mixed / none. */
     selectionFillColor(): string | null {
         const s = this.selectionFilledShapes();
         if (s.length === 0) return null;
@@ -166,7 +166,7 @@ export const selectionEditMixin = defineMixin({
         return s.every(x => of(x) === c) ? c : null;
     },
 
-    /** Fill colour of the selected filled shapes (null = back to the outline colour). */
+    /** Fill color of the selected filled shapes (null = back to the outline color). */
     setSelectionFillColor(color: string | null) {
         const sel = this.selection;
         const items = this.selectionFilledShapes();
@@ -291,10 +291,9 @@ export const selectionEditMixin = defineMixin({
             let n = remap.get(old);
             if (!n) { n = newId(); remap.set(old, n); }
             return n;
-        };
-        const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o)) as T;
+        };
         const fix = <T extends Item>(it: T): T => {
-            const c = clone(it);
+            const c = deepClone(it);
             const ng = g(it.g);
             if (ng) c.g = ng; else delete c.g;
             delete c.lock;
@@ -422,6 +421,9 @@ export const selectionEditMixin = defineMixin({
             if (target.plot) menu.addItem(i => i.setTitle('Edit plot…').setIcon('line-chart').onClick(() => this.editPlot(pg, target)));
             menu.addItem(i => i.setTitle('Crop image…').setIcon('crop').onClick(() => this.startImageCrop(pg, target)));
         }
+        const source = this.selectionSource();
+        if (source?.src.type === 'solid') menu.addItem(i => i.setTitle('Edit solid…').setIcon('box').onClick(() => this.editSelectedSolid()));
+        if (source?.src.type === 'circuit') menu.addItem(i => i.setTitle('Edit circuit…').setIcon('zap').onClick(() => this.editSelectedCircuit()));
         menu.addItem(i => i.setTitle('Cut').setIcon('scissors').onClick(() => this.copySelection(true)));
         menu.addItem(i => i.setTitle('Copy').setIcon('copy').onClick(() => this.copySelection(false)));
         menu.addItem(i => i.setTitle('Duplicate').setIcon('copy-plus').onClick(() => this.duplicateSelection()));

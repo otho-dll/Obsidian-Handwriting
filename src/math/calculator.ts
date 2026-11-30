@@ -9,8 +9,10 @@ export interface CalcState {
     historyOpen?: boolean;
     /** Position of the floating panel (px relative to the view) – remembered between openings. */
     pos?: { x: number; y: number };
-    /** Tab: basic (small) or scientific. */
-    tab?: 'basic' | 'sci';
+    /** Tab: basic (small), scientific, or mini (only + − × ÷ and √, as small as possible – for the floating panel). */
+    tab?: 'basic' | 'sci' | 'mini';
+    /** The full tab to go back to from the mini calculator. */
+    lastFullTab?: 'basic' | 'sci';
     /** Whether the unit converter is expanded (scientific tab). */
     unitsOpen?: boolean;
     unitGroup?: string;
@@ -43,6 +45,15 @@ const SCI_KEYS: Key[] = [
     ['∫', 'int(', 'Integral: int(x^2, 0, 1)'], ['d/dx', 'der(', 'Derivative: der(x^3, 2)'], ['solve', 'solve(', 'Solve f(x) = 0: solve(x^2 - 2, 1)'], ['x', 'x', 'Variable for ∫, d/dx and solve'], ['e', 'e'], ['%', '%', 'Modulo'],
 ];
 
+// Mini: a pocket calculator – 4 columns × 5 rows. √ takes the root of the number before it (or of the one typed next).
+const MINI_KEYS: Key[] = [
+    '7', '8', '9', '÷',
+    '4', '5', '6', '×',
+    '1', '2', '3', '-',
+    '0', '.', ['√', '√', 'Square root of the number'], '+',
+    'C', '⌫', '=',
+];
+
 /** Shared calculator UI: used in the dialog (command) and in the floating panel on the note. */
 export class CalculatorCore {
     private input!: HTMLInputElement;
@@ -59,8 +70,10 @@ export class CalculatorCore {
     constructor(private contentEl: HTMLElement, private st: CalcState, private noSoftKeyboard = false, private onLayout?: () => void) {}
 
     build() {
+        if (this.st.tab === 'mini') { this.buildMini(); return; }
         const { contentEl } = this;
         contentEl.empty();
+        contentEl.removeClass('hw-calc-mini');
         contentEl.addClass('hw-calc-row');
         const main = this.main = contentEl.createDiv({ cls: 'hw-calc-main' });
 
@@ -138,6 +151,36 @@ export class CalculatorCore {
         this.setHistoryOpen(!!this.st.historyOpen, false);
     }
 
+    /** The mini calculator: one line for the entry, the result under it, the small keypad. No tabs and no history. */
+    private buildMini() {
+        const { contentEl } = this;
+        contentEl.empty();
+        contentEl.removeClass('hw-calc-row');
+        contentEl.addClass('hw-calc-mini');
+        const main = this.main = contentEl.createDiv({ cls: 'hw-calc-main' });
+        this.input = main.createEl('input', { type: 'text', cls: 'hw-calc-input' });
+        this.input.placeholder = '0';
+        if (this.noSoftKeyboard) this.input.setAttribute('inputmode', 'none');
+        this.resultEl = main.createDiv({ cls: 'hw-calc-result' });
+        const pad = main.createDiv({ cls: 'hw-calc-pad hw-calc-pad4' });
+        for (const k of MINI_KEYS) this.addKey(pad, k);
+        this.input.addEventListener('input', () => this.preview());
+        this.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.commit(); } });
+    }
+
+    /** Mini calculator √: in front of the number just typed, otherwise where the next number goes. */
+    private root() {
+        const el = this.input;
+        const end = el.selectionStart ?? el.value.length;
+        const m = /(\d+\.?\d*|\.\d+)$/.exec(el.value.slice(0, end));
+        if (m && !(el.value.slice(0, end - m[0].length).endsWith('√'))) {
+            el.setSelectionRange(end - m[0].length, end - m[0].length);
+            this.insert('√');
+            el.setSelectionRange(end + 1, end + 1);
+        } else if (!el.value.trim() && this.st.history.length > 0) this.insert('√ans');
+        else this.insert('√');
+    }
+
     private addKey(pad: HTMLElement, k: Key) {
         const [label, text, title] = typeof k === 'string' ? [k, k === '÷' ? '/' : k === '×' ? '*' : k, undefined] : k;
         const b = pad.createEl('button', { text: label });
@@ -145,17 +188,24 @@ export class CalculatorCore {
         if (label === '=') { b.addClass('mod-cta'); b.addClass('hw-calc-eq'); b.onclick = () => this.commit(); return; }
         if (label === '⌫') { b.addClass('hw-calc-op'); b.onclick = () => this.backspace(); return; }
         if (label === 'C') { b.addClass('hw-calc-op'); b.onclick = () => { this.input.value = ''; this.preview(); this.focusInput(); }; return; }
-        if ('+-×÷'.includes(label) && label.length === 1) b.addClass('hw-calc-op');
+        if (label === '√' && this.st.tab === 'mini') { b.addClass('hw-calc-op'); b.onclick = () => this.root(); return; }
+        if ('+-×÷'.includes(label) && label.length === 1) {
+            b.addClass('hw-calc-op');
+            // mini calculator: an operation on an empty entry goes on from the last result, like a pocket calculator
+            if (this.st.tab === 'mini') { b.onclick = () => this.insert(!this.input.value && this.st.history.length > 0 ? 'ans' + text : text); return; }
+        }
         b.onclick = () => this.insert(text);
     }
 
     private setTab(tab: 'basic' | 'sci') {
         if (this.st.tab === tab) return;
         this.st.tab = tab;
+        this.st.lastFullTab = tab;
         this.updateTab();
     }
 
     private updateTab(notify = true) {
+        if (this.st.tab === 'mini') return;
         const tab = this.st.tab ?? 'basic';
         for (const k of ['basic', 'sci'] as const) this.tabBtns[k].toggleClass('is-active', k === tab);
         this.main.toggleClass('is-sci', tab === 'sci');
@@ -209,7 +259,7 @@ export class CalculatorCore {
     focus() { this.input.focus(); }
     private focusInput() { if (!this.noSoftKeyboard) this.input.focus(); }
 
-    private updateMode() { this.modeBtn.setText(this.st.degrees ? 'DEG' : 'RAD'); }
+    private updateMode() { if (this.modeBtn) this.modeBtn.setText(this.st.degrees ? 'DEG' : 'RAD'); }
 
     private insert(text: string) {
         const el = this.input;
@@ -274,6 +324,7 @@ export class CalculatorCore {
             this.st.history.push({ expr: src, result: r.assigned ? `${r.assigned} = ${r.text}` : r.text, ins: valueToInput(r.value) });
             if (this.st.history.length > 100) this.st.history.shift();
             this.input.value = '';
+            if (this.st.tab === 'mini') this.input.placeholder = src;   // the calculation stays readable above its result
             this.showResult(r.value, r.text);
             this.drawHistory();
         } catch (e) {
@@ -285,6 +336,7 @@ export class CalculatorCore {
     }
 
     private drawHistory() {
+        if (!this.histEl) return;
         this.histEl.empty();
         if (this.st.history.length === 0) {
             this.histEl.createDiv({ text: 'There\'s no history yet.', cls: 'hw-calc-histempty' });
@@ -306,13 +358,19 @@ export class CalculatorCore {
 }
 
 export class CalculatorModal extends Modal {
+    private wasMini = false;
     constructor(app: App, private st: CalcState) { super(app); }
     onOpen() {
         this.contentEl.addClass('hw-calc-modal');
         this.titleEl.setText('Calculator');
+        // the dialog always shows the full calculator (the mini one is for the floating panel)
+        if (this.st.tab === 'mini') { this.wasMini = true; this.st.tab = this.st.lastFullTab ?? 'basic'; }
         const core = new CalculatorCore(this.contentEl, this.st);
         core.build();
         window.setTimeout(() => core.focus(), 30);
     }
-    onClose() { this.contentEl.empty(); }
+    onClose() {
+        this.contentEl.empty();
+        if (this.wasMini) { if (this.st.tab !== 'mini') this.st.lastFullTab = this.st.tab; this.st.tab = 'mini'; }
+    }
 }

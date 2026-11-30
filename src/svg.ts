@@ -24,3 +24,17 @@ export function appendSvg(el: HTMLElement, svg: string) {
     const node = svgElement(svg);
     if (node) el.appendChild(node);
 }
+
+/** A child SVG element with attributes (for drawings made in code: previews, symbols). */
+export function svgEl<K extends keyof SVGElementTagNameMap>(parent: Element, tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
+    const e = activeDocument.createElementNS(SVG_NS, tag);
+    for (const k in attrs) e.setAttribute(k, String(attrs[k]));
+    parent.appendChild(e);
+    return e;
+}
+
+/** Path data of polylines ([x, y] points), rounded to 0.1. */
+export function polylinePath(lines: [number, number][][]): string {
+    const f1 = (v: number) => Math.round(v * 10) / 10;
+    return lines.map(l => 'M' + l.map(p => f1(p[0]) + ' ' + f1(p[1])).join('L')).join('');
+}

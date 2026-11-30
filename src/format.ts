@@ -12,6 +12,8 @@
  *      A note without these fields is still saved as v3 – an older plugin opens it normally.
  *      Optional page field pair (display only: the page is shown beside the next one) does not change the version –
  *      an older plugin just ignores it.
+ *      Optional stroke field src (on the first stroke of an inserted 3D solid or circuit: what it was drawn from, so it
+ *      can be edited later) does not change the version either – the strokes themselves draw the same everywhere.
  *
  * Each migration converts data from version n to n+1, so an old note goes through the whole chain.
  * A note saved by a NEWER plugin version is opened read-only so it doesn't get damaged.

@@ -18,7 +18,7 @@ export const isTemplate = (v: unknown): v is PageTemplate => PAGE_TEMPLATES.some
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
 export interface PageInk { line: string; dot: string; accent: string; fine: string; strong: string; }
-// Line / dot colours matched to the paper brightness (dark paper gets light lines).
+// Line / dot colors matched to the paper brightness (dark paper gets light lines).
 export function inkForPaper(paper: string): PageInk {
     const r = parseInt(paper.slice(1, 3), 16), g = parseInt(paper.slice(3, 5), 16), b = parseInt(paper.slice(5, 7), 16);
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;

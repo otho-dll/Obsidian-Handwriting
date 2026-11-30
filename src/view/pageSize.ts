@@ -14,7 +14,7 @@ export interface LayoutRow { start: number; end: number; x: number; y: number; w
 /**
  * Where every page sits in the page column (page-column coordinates, before zoom).
  * One column: every row holds one page. Two-page view: consecutive pages of the same orientation share a row;
- * an endless page, or a page without a partner, is alone in its row. Every row is centred in the column.
+ * an endless page, or a page without a partner, is alone in its row. Every row is centered in the column.
  */
 export interface PageLayout {
     twoUp: boolean;
@@ -109,7 +109,7 @@ export const pageSizeMixin = defineMixin({
         }
     },
 
-    /** Width of the page column = the widest row (narrower rows are centred in it). */
+    /** Width of the page column = the widest row (narrower rows are centered in it). */
     wrapperW(): number { return this.layoutNow().w; },
 
     /** Top edges of pages in the page column. */
@@ -117,9 +117,6 @@ export const pageSizeMixin = defineMixin({
 
     pageTop(i: number): number { return this.layoutNow().y[i] ?? LAYOUT_PAD; },
     pageLeft(i: number): number { return this.layoutNow().x[i] ?? 0; },
-
-    /** Left edge of a page relative to the page column. */
-    pageOffsetX(i: number): number { return this.pageLeft(i); },
 
     /** Row under point y (page column coordinates); the gap between rows belongs half to each. */
     rowAtWrapperY(y: number): number {
@@ -170,12 +167,6 @@ export const pageSizeMixin = defineMixin({
         this.pagePositionY = vh / 2 - (this.pageTop(i) + dy) * z;
         this.applyManualZoom();
         this.updateVirtualization();
-    },
-
-    /** Switches between one and two pages per row; the point in the middle of the view stays in place. */
-    setTwoUp(on: boolean) {
-        if (on === this.twoUp) return;
-        this.relayoutKeepingCenter(() => { this.twoUp = on; });
     },
 
     /**

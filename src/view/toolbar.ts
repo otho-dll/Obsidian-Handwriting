@@ -1,8 +1,11 @@
 import { defineMixin } from './mixin';
 import { Menu, setIcon } from 'obsidian';
-import { ICON_PEN, ICON_ERASER, ICON_HIGHLIGHTER, ICON_UNDO, ICON_REDO, ICON_TRASH, ICON_SELECT_RECT, ICON_MORE, ICON_INSERT, ICON_SHAPE_LINE, ICON_SHAPE_RECT, ICON_SHAPE_ELLIPSE, ICON_SHAPE_TRIANGLE, ICON_TRI_ISO, ICON_TRI_RIGHT, ICON_FILL, ICON_FILL_NONE, ICON_FILL_LIGHT, ICON_NO_OUTLINE, ICON_LASSO_LOOP, ICON_ARROW, ICON_DASH_SOLID, ICON_DASH_DASHED, ICON_DASH_DOTTED, ICON_DASH_DASHDOT, ICON_SHAPES, ICON_RIGHT_ANGLE_PATH, ICON_SPLIT, shapeFillIcons, thicknessWaveSvg } from '../icons';
+import { ICON_PEN, ICON_ERASER, ICON_HIGHLIGHTER, ICON_UNDO, ICON_REDO, ICON_TRASH, ICON_SELECT_RECT, ICON_MORE, ICON_SHAPE_LINE, ICON_SHAPE_RECT, ICON_SHAPE_ELLIPSE, ICON_SHAPE_TRIANGLE, ICON_TRI_ISO, ICON_TRI_RIGHT, ICON_FILL, ICON_FILL_NONE, ICON_FILL_LIGHT, ICON_NO_OUTLINE, ICON_LASSO_LOOP, ICON_ARROW, ICON_DASH_SOLID, ICON_DASH_DASHED, ICON_DASH_DOTTED, ICON_DASH_DASHDOT, ICON_SHAPES, ICON_RIGHT_ANGLE_PATH, ICON_SPLIT, shapeFillIcons, thicknessWaveSvg } from '../icons';
 import { Stroke } from '../types';
 import { setSvg, appendSvg } from '../svg';
+
+/** The side dock follows the pen to a new height only when it would move at least this far (px). */
+const SIDE_DOCK_STEP = 72;
 
 export const toolbarMixin = defineMixin({
     createToolBtn(parent: HTMLElement, svgPath: string, isActive = false) {
@@ -15,16 +18,11 @@ export const toolbarMixin = defineMixin({
         return `<svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">${svgPath}</svg>`;
     },
 
-    shapeIcon() {
-        if (this.shapeType === 'line') return ICON_SHAPE_LINE;
-        if (this.shapeType === 'ellipse') return ICON_SHAPE_ELLIPSE;
-        if (this.shapeType === 'triangle') return this.shapeTriRight ? ICON_TRI_RIGHT : ICON_SHAPE_TRIANGLE;
-        return ICON_SHAPE_RECT;
-    },
-
-    // Colour palette: round swatches with a clear selection ring; custom colours are remembered next to the presets.
-    renderPalette(container: HTMLElement, presets: string[], activeColor: string, kind: 'pen' | 'highlighter' | 'shape', onChange: (c: string) => void) {
+    // Color palette: round swatches with a clear selection ring; custom colors are remembered next to the presets.
+    renderPalette(container: HTMLElement, palette: string[], activeColor: string, kind: 'pen' | 'highlighter' | 'shape', onChange: (c: string) => void) {
         container.empty();
+        // a dark note: the black pen / shape color is shown and used as white (noteTheme.ts)
+        const presets = kind === 'highlighter' ? palette : palette.map(c => this.noteInk(c));
         const wrapper = container.createDiv({ cls: "hw-color-palette" });
         const swatches: HTMLElement[] = [];
         let current = activeColor.toLowerCase();
@@ -45,7 +43,7 @@ export const toolbarMixin = defineMixin({
             if (kind === 'pen') this.customPen = next; else if (kind === 'shape') this.customShape = next; else this.customHigh = next;
             this.persistMemory();
         };
-        // Custom colours can be removed: the small × (mouse hover), right click or a long press (touch / pen).
+        // Custom colors can be removed: the small × (mouse hover), right click or a long press (touch / pen).
         const removeCustom = (c: string) => {
             setCustoms(customs().filter(x => x !== c));
             this.renderPalette(container, presets, current, kind, onChange);
@@ -77,7 +75,7 @@ export const toolbarMixin = defineMixin({
                 b.addEventListener('pointercancel', cancel, { once: true });
                 timer = window.setTimeout(() => { longPressed = true; cancel(); menu(e); }, 550);
             });
-            // A long press must not also pick the colour when the finger is lifted.
+            // A long press must not also pick the color when the finger is lifted.
             b.addEventListener('click', (e) => { if (longPressed) { longPressed = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
         });
 
@@ -104,8 +102,17 @@ export const toolbarMixin = defineMixin({
         let markHiddenTool = () => { };
         // Tool options in the dock (Settings → Toolbar → Tool options); assigned below, once all the groups exist.
         let placeOptions = () => { };
-        let refreshChips = () => { };   // dock chips show the current colour / thickness (assigned below)
-        const dockMode = () => this.plugin.settings.toolOptionsLayout === 'dock';
+        let refreshChips = () => { };   // dock chips show the current color / thickness (assigned below)
+        const dockMode = () => this.plugin.settings.toolOptionsLayout !== 'popup';
+        /**
+         * Side dock: the edge it stands at – opposite the pages handle. null = the dock under the toolbar (also the side
+         * dock in a narrow window, where the pages handle is at the bottom).
+         */
+        const sideEdge = (): 'left' | 'right' | null => {
+            if (this.plugin.settings.toolOptionsLayout !== 'side') return null;
+            const h = this.pagesHandleSide();
+            return h === 'bottom' ? null : h === 'left' ? 'right' : 'left';
+        };
         // --- TOOLS ---
         const secTools = toolbar.createDiv({ cls: "hw-tool-section" });
         const penBtn = this.createToolBtn(secTools, ICON_PEN, true);
@@ -160,10 +167,10 @@ export const toolbarMixin = defineMixin({
 
         const styleDivider = toolbar.createDiv({ cls: "hw-toolbar-divider" });
 
-        // --- STYLE: thickness and colour ---
-        // Tools are always on the toolbar; on a narrow screen thickness and colours move into a menu under one button.
+        // --- STYLE: thickness and color ---
+        // Tools are always on the toolbar; on a narrow screen thickness and colors move into a menu under one button.
         const styleInline = toolbar.createDiv({ cls: "hw-tool-section hw-style-inline" });
-        // Thickness and opacity: one button (a dot in the current thickness, colour and opacity),
+        // Thickness and opacity: one button (a dot in the current thickness, color and opacity),
         // with the choice in a small menu – the toolbar stays readable.
         // Thickness and opacity are not on the toolbar: tapping the active tool again opens them (sizePop).
         const sizePop = activeDocument.body.createDiv({ cls: "hw-menu hw-size-pop" });
@@ -172,7 +179,7 @@ export const toolbarMixin = defineMixin({
         const thGroup = sizePop.createDiv({ cls: "hw-menu-group" });
         thGroup.createDiv({ cls: "hw-menu-title", text: "Thickness" });
         const thicknessWrapper = thGroup.createDiv({ cls: "hw-menu-row hw-thickness-presets" });
-        // Each thickness is shown as a short wave of that width in the current colour (same as the folded dock chip).
+        // Each thickness is shown as a short wave of that width in the current color (same as the folded dock chip).
         const btnSm = thicknessWrapper.createEl("button", { cls: "hw-thickness-btn" });
         appendSvg(btnSm, thicknessWaveSvg(0));
         label(btnSm, 'Thin');
@@ -239,15 +246,21 @@ export const toolbarMixin = defineMixin({
         const secView = toolbar.createDiv({ cls: "hw-tool-section" });
         this.quickHost = secView.createDiv({ cls: 'hw-quick-slots' });
         this.renderQuickSlots();
-        const insertBtn = this.createToolBtn(secView, ICON_INSERT);
-        label(insertBtn, 'Insert (image, plot, circuit, PDF…)');
-        insertBtn.onclick = () => this.toggleInsertPanel(insertBtn);
-        this.insertBtn = insertBtn;
         const moreBtn = this.createToolBtn(secView, ICON_MORE);
         label(moreBtn, 'More');
         this.moreBtn = moreBtn;
 
         // --- Popup panels (attached to <body> so the scrolling toolbar doesn't clip them) ---
+        /** A submenu beside a button of the side dock (towards the page). */
+        const placeBeside = (menu: HTMLElement, anchor: HTMLElement, edge: 'left' | 'right') => {
+            menu.show();
+            const r = anchor.getBoundingClientRect();
+            const mw = menu.offsetWidth, mh = menu.offsetHeight;
+            const left = edge === 'right' ? Math.max(8, r.left - mw - 8) : Math.min(window.innerWidth - mw - 8, r.right + 8);
+            const top = Math.max(8, Math.min(r.top + r.height / 2 - mh / 2, window.innerHeight - mh - 8));
+            menu.style.left = `${left}px`;
+            menu.style.top = `${top}px`;
+        };
         const placeBelow = (menu: HTMLElement, anchor: HTMLElement) => {
             menu.show();
             const r = anchor.getBoundingClientRect();
@@ -391,13 +404,13 @@ export const toolbarMixin = defineMixin({
             toolbar.toggleClass('hw-compact', c);
             closeSizePop();
             if (dockMode()) {
-                // The colours live in the dock (it scrolls sideways on a narrow screen) – no colour button.
+                // The colors live in the dock (it scrolls sideways on a narrow screen) – no color button.
                 closeStylePop();
                 updateStyleBtn();
                 return;
             }
             if (c) {
-                // Narrow screen: the colours go into a panel under one button.
+                // Narrow screen: the colors go into a panel under one button.
                 stylePop.appendChild(styleInline);
             } else {
                 toolbar.insertBefore(styleInline, styleBtn);
@@ -410,7 +423,6 @@ export const toolbarMixin = defineMixin({
         let moreOpen = false, moreWasOpen = false, moreHiddenAt = 0;
         moreBtn.addEventListener('pointerdown', () => { moreWasOpen = moreOpen; }, true);
         moreBtn.onclick = () => {
-            if (this.plugin.settings.menuStyle === 'panels') { closeShapeMenu(); closeStylePop(); this.toggleMorePanel(moreBtn); return; }
             // Tapping the button again while the menu is open only closes it (the menu closes itself on pointerdown).
             if (moreWasOpen || Date.now() - moreHiddenAt < 350) { moreWasOpen = false; return; }
             closeShapeMenu();
@@ -426,19 +438,19 @@ export const toolbarMixin = defineMixin({
             const t = this.currentTool;
             const color = t === 'pen' ? this.penColor : t === 'shape' ? this.shapeColor : t === 'highlighter' ? this.highlighterColor : t === 'lasso' ? (this.selectionColor() ?? '') : '';
             dot.style.setProperty('--sw', color || 'var(--text-faint)');
-            // narrow screen only, and only for tools with colours
+            // narrow screen only, and only for tools with colors
             styleBtn.toggle(!!compact && !dockMode() && !styleInline.hasClass('hw-no-colors'));
             refreshChips();
         };
 
         const currentColor = () => {
             const t = this.currentTool;
-            // a shape with a light fill and no outline shows its fill colour
+            // a shape with a light fill and no outline shows its fill color
             const shapeCol = this.shapeFill === 'light' && !this.shapeLineOn && this.shapeType !== 'line' ? (this.shapeFillColor || this.shapeColor) : this.shapeColor;
             return t === 'pen' ? this.penColor : t === 'shape' ? shapeCol :t === 'highlighter' ? this.highlighterColor : t === 'lasso' ? (this.selectionColor() ?? '') : '';
         };
         const updateSizeBtn = () => {
-            // the thickness dots show the current colour
+            // the thickness dots show the current color
             const col = currentColor() || 'var(--text-normal)';
             for (const b of [btnSm, btnMd, btnLg, ...shapeThBtns]) b.style.setProperty('--dot', col);
             refreshChips();
@@ -451,10 +463,10 @@ export const toolbarMixin = defineMixin({
         };
 
         /**
-         * Shape colours: with a fill, two small fields "Outline" / "Fill" before the palette – the palette changes the
-         * colour of the active one. Right click / long press on "Fill" = the same colour as the outline again.
-         * `fill` = null: no fill (only the outline colour, as before). `noLine` = fill without an outline: only the fill
-         * colour is offered (the palette changes the fill).
+         * Shape colors: with a fill, two small fields "Outline" / "Fill" before the palette – the palette changes the
+         * color of the active one. Right click / long press on "Fill" = the same color as the outline again.
+         * `fill` = null: no fill (only the outline color, as before). `noLine` = fill without an outline: only the fill
+         * color is offered (the palette changes the fill).
          */
         const renderShapeColors = (line: string, fill: string | null, fillAuto: boolean, setLine: (c: string) => void, setFill: (c: string | null) => void, noLine = false) => {
             const st = this.plugin.settings;
@@ -477,8 +489,8 @@ export const toolbarMixin = defineMixin({
                 b.onclick = () => { if (this.shapeColorTarget !== t) { this.shapeColorTarget = t; updateSharedUI(); } };
                 return b;
             };
-            const lineBtn = mk('line', 'Outline colour');
-            const fillBtn = mk('fill', fillAuto ? 'Fill colour (same as outline) – the palette now changes the fill' : 'Fill colour – right click or long press: same as outline');
+            const lineBtn = mk('line', 'Outline color');
+            const fillBtn = mk('fill', fillAuto ? 'Fill color (same as outline) – the palette now changes the fill' : 'Fill color – right click or long press: same as outline');
             const paint = (l: string, f: string, auto: boolean) => {
                 lineBtn.style.setProperty('--c', l || 'transparent');
                 fillBtn.style.setProperty('--c', f || 'transparent');
@@ -528,12 +540,12 @@ export const toolbarMixin = defineMixin({
                 allSizeBtns.forEach(b => b.disabled = false);
                 secColor.empty();
             } else if (this.currentTool === 'lasso') {
-                // Selected strokes: colour and thickness change the selection.
+                // Selected strokes: color and thickness change the selection.
                 const kind = this.selectionStyleKind();
                 allSizeBtns.forEach(b => b.disabled = !kind);
                 const filledSel = kind === 'pen' ? this.selectionFilledShapes() : [];
                 if (kind && filledSel.length > 0) {
-                    // filled shapes in the selection: outline / fill colour fields like for the shape tool
+                    // filled shapes in the selection: outline / fill color fields like for the shape tool
                     renderShapeColors(this.selectionColor() ?? '', this.selectionFillColor() ?? '', filledSel.every(x => !x.fillColor),
                         (c) => this.setSelectionColor(c), (c) => this.setSelectionFillColor(c),
                         (this.selection?.strokes ?? []).every(x => this.isFilledArea(x) && x.noLine));
@@ -549,7 +561,7 @@ export const toolbarMixin = defineMixin({
             }
             updateThicknessUI();
             refreshEraseGroup();
-            // No colours (eraser, lasso without strokes): no colour row and, on a narrow screen, no colour button.
+            // No colors (eraser, lasso without strokes): no color row and, on a narrow screen, no color button.
             styleInline.toggleClass('hw-no-colors', secColor.childElementCount === 0);
             updateStyleBtn();
             placeOptions();
@@ -678,7 +690,7 @@ export const toolbarMixin = defineMixin({
             [arrowGroup, { name: 'Options', autoClose: false, icon: 'sliders-horizontal' }],
             [selGroup, { name: 'Selection', autoClose: true }],
             [selActions, { name: 'Selection actions', autoClose: true, icon: 'trash-2' }],
-            [styleInline, { name: 'Colours', autoClose: false }],
+            [styleInline, { name: 'Colors', autoClose: false }],
         ]);
         type Chip = { groups: HTMLElement[]; chip: HTMLElement };
         let chips: Chip[] = [];
@@ -692,7 +704,7 @@ export const toolbarMixin = defineMixin({
             if (popGroups) { chipOf(popGroups[0])?.removeClass('active'); popGroups.forEach(g => g.detach()); }
             popGroups = null;
         };
-        /** Summary of one group in a chip: the active option of the group (or the colour / an icon). */
+        /** Summary of one group in a chip: the active option of the group (or the color / an icon). */
         const groupSummary = (box: HTMLElement, g: HTMLElement) => {
             const m = meta.get(g);
             if (g === styleInline) {
@@ -701,7 +713,7 @@ export const toolbarMixin = defineMixin({
                 return;
             }
             if (g === thGroup || g === shapeThGroup) {
-                // thickness: the same wave as on the thickness buttons, in the current colour (faded when mixed)
+                // thickness: the same wave as on the thickness buttons, in the current color (faded when mixed)
                 const btns = g === thGroup ? [btnSm, btnMd, btnLg] : shapeThBtns;
                 const i = btns.findIndex(b => b.hasClass('active'));
                 const span = box.createSpan({ cls: 'hw-chip-wave' });
@@ -735,7 +747,8 @@ export const toolbarMixin = defineMixin({
             for (const g of groups) groupPop.appendChild(g);
             popGroups = groups;
             chip.addClass('active');
-            placeBelow(groupPop, chip);
+            const edge = sideEdge();
+            if (edge) placeBeside(groupPop, chip, edge); else placeBelow(groupPop, chip);
         };
         /** Replaces groups in the dock with one chip. */
         const collapseGroups = (groups: HTMLElement[]) => {
@@ -761,15 +774,42 @@ export const toolbarMixin = defineMixin({
         }, true);
         /** The dock's height (plus gaps) is kept free at the top of the note, so it doesn't cover the first page. */
         const updateInset = () => {
-            const on = inDock && !dock.hasClass('is-hidden');
+            const on = inDock && !dock.hasClass('is-hidden') && !sideEdge();   // the side dock leaves the top free
             this.setTopInset(on ? dock.offsetHeight + 8 : 0);   // + the usual 20 px margin below it
         };
-        const positionDock = () => {
-            if (dock.hasClass('is-hidden')) { updateInset(); return; }
+        /** Where the pen last wrote (client y) – the side dock stands at that height. null = the middle of the view. */
+        let penY: number | null = null;
+        let sideTop = -1;
+        /** The room for the side dock: from below the toolbar to the bottom of the view (offsets in the view). */
+        const sideRoom = () => {
             const c = this.contentEl.getBoundingClientRect();
-            const below = this.scrollArea ? this.scrollArea.getBoundingClientRect().top : toolbar.getBoundingClientRect().bottom;
-            dock.style.top = `${Math.max(0, below - c.top) + 8}px`;
+            const a = this.scrollArea?.getBoundingClientRect();
+            const top = Math.max(0, (a ? a.top : toolbar.getBoundingClientRect().bottom) - c.top) + 8;
+            const bottom = (a ? a.bottom : c.bottom) - c.top - 8;
+            return { c, top, bottom: Math.max(top + 40, bottom) };
+        };
+        /** `follow`: after writing – the dock moves only when the pen went clearly higher or lower (it doesn't wobble). */
+        const positionDock = (follow = false) => {
+            if (dock.hasClass('is-hidden')) { updateInset(); return; }
+            if (sideEdge()) {
+                const { c, top, bottom } = sideRoom();
+                const h = dock.offsetHeight;
+                const mid = penY !== null ? penY - c.top : (top + bottom) / 2;
+                const t = Math.round(Math.max(top, Math.min(bottom - h, mid - h / 2)));
+                if (follow && sideTop >= 0 && Math.abs(t - sideTop) < SIDE_DOCK_STEP) return;
+                sideTop = t;
+                dock.style.top = `${t}px`;
+            } else {
+                const c = this.contentEl.getBoundingClientRect();
+                const below = this.scrollArea ? this.scrollArea.getBoundingClientRect().top : toolbar.getBoundingClientRect().bottom;
+                dock.style.top = `${Math.max(0, below - c.top) + 8}px`;
+            }
             updateInset();
+        };
+        this.dockFollowPen = (clientY: number) => {
+            if (!inDock || !sideEdge()) return;
+            penY = clientY;
+            positionDock(true);
         };
         const restorePopups = () => {
             // back to the popups, in their original order
@@ -799,7 +839,7 @@ export const toolbarMixin = defineMixin({
             chips = [];
             if (dock.hasClass('is-hidden')) return;
             for (const step of always) { const gs = shown(step); if (gs.length > 0) collapseGroups(gs); }
-            const overflows = () => dock.scrollWidth > dock.clientWidth + 1;
+            const overflows = () => sideEdge() ? dock.scrollHeight > dock.clientHeight + 1 : dock.scrollWidth > dock.clientWidth + 1;
             for (const step of drop) {
                 if (!overflows()) break;
                 const gs = shown(step);
@@ -839,12 +879,26 @@ export const toolbarMixin = defineMixin({
             if (hide !== dock.hasClass('is-hidden')) this.posLog('dock', hide ? 'hidden' : 'shown', 'tool', t);
             dock.toggleClass('is-hidden', hide);
             dockWidth = this.contentEl.clientWidth;
-            // line style + fill: always one folded chip (changed less often than the shape and its colour)
-            fitDock(drop.map(gs => gs.filter(g => parts.includes(g))), [[dashGroup, fillGroup].filter(g => parts.includes(g))]);
+            // Side dock: upright at the edge opposite the pages handle, as tall as the view allows.
+            const edge = sideEdge();
+            dock.toggleClass('is-side', !!edge);
+            dock.toggleClass('is-left', edge === 'left');
+            dock.toggleClass('is-right', edge === 'right');
+            if (edge) { const r = sideRoom(); dock.style.setProperty('--hw-side-dock-max', `${r.bottom - r.top}px`); }
+            else { dock.style.removeProperty('--hw-side-dock-max'); sideTop = -1; }
+            // line style + fill: always one folded chip (changed less often than the shape and its color); in the side
+            // dock also the wide groups with text (eraser and highlighter options, shape options)
+            const always = [[dashGroup, fillGroup], ...(edge ? [[eraseGroup], [hlEndGroup], [arrowGroup]] : [])];
+            fitDock(drop.map(gs => gs.filter(g => parts.includes(g))), always.map(gs => gs.filter(g => parts.includes(g))));
             positionDock();
         };
         /** The window got wider / narrower: fit the dock again. */
-        const refitDock = () => { if (inDock && this.contentEl.clientWidth !== dockWidth) placeOptions(); };
+        let dockHeight = -1;
+        const refitDock = () => {
+            const hChanged = !!sideEdge() && this.contentEl.clientHeight !== dockHeight;
+            dockHeight = this.contentEl.clientHeight;
+            if (inDock && (this.contentEl.clientWidth !== dockWidth || hChanged)) placeOptions();
+        };
         this.refitToolDock = () => { if (inDock) placeOptions(); };
         this.closeToolDockPop = closeGroupPop;
         const showDock = () => { placeOptions(); };
@@ -852,9 +906,15 @@ export const toolbarMixin = defineMixin({
             const t = e.target as Node;
             if (popGroups && !groupPop.contains(t) && !(chipOf(popGroups[0])?.contains(t) ?? false)) closeGroupPop();
         }, { capture: true });
-        // The dock is not part of the note: wheel scrolls it sideways (when it overflows), nothing reaches the page.
+        // The dock is not part of the note: wheel scrolls it (when it overflows), nothing reaches the page.
         this.registerDomEvent(dock, 'wheel', (e: WheelEvent) => {
             e.stopPropagation();
+            if (sideEdge()) {
+                if (dock.scrollHeight <= dock.clientHeight + 2 || !e.deltaY) return;
+                e.preventDefault();
+                dock.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+                return;
+            }
             if (dock.scrollWidth <= dock.clientWidth + 2) return;
             const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
             if (!d) return;
@@ -969,7 +1029,6 @@ export const toolbarMixin = defineMixin({
         window.setTimeout(() => { updateFade(); syncArrows(); }, 50);
 
         void styleDivider;
-        this.applyMenuStyle();
         updateSharedUI();
         this.layoutToolbar();
     },

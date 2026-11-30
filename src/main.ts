@@ -13,7 +13,8 @@ import { usesV4, isFormat, ENDLESS_MAX, pageWidth, pageHeight } from './pageForm
 import { VaultAdapter, writeDataMeta, moveDataFolder, trashDataFolder, isSafeRef, isSafeDataUrl } from './dataFolder';
 import { HandwritingSettings, LastPosition, ToolMemory, defaultMemory, DEFAULT_PEN_PALETTE, DEFAULT_HIGHLIGHTER_PALETTE, DEFAULT_SETTINGS, DEFAULT_PEN_SIZES, DEFAULT_HIGH_SIZES, DEFAULT_SHAPE_SIZES, SIZE_LIMITS, cleanSizes } from './settings';
 import { HandwritingSettingTab } from './settingTab';
-import { DebugLogModal } from './debugLog';
+import { DebugLogModal, debugLog } from './debugLog';
+import { barrelRising } from './penButton';
 import { saveConverterScript, copyConverterCommand } from './converter';
 import { detectSeries, schemeMatcher, seriesName } from './noteNaming';
 import { historyMixin, HistoryMethods } from './view/history';
@@ -24,6 +25,7 @@ import { imageInsertMixin, ImageInsertMethods } from './view/imageInsert';
 import { circuitInsertMixin, CircuitInsertMethods } from './view/circuitInsert';
 import type { CircuitSession } from './circuit/circuitModal';
 import { solidInsertMixin, SolidInsertMethods } from './view/solidInsert';
+import { pagesHandleMixin, PagesHandleMethods } from './view/pagesHandle';
 import type { SolidSession } from './solid/solidModal';
 import { pageToolsMixin, PageToolsMethods } from './view/pageTools';
 import { thumbsMixin, ThumbsMethods } from './view/thumbs';
@@ -53,7 +55,7 @@ import { touchMixin, TouchMethods } from './view/touch';
 import { inkLayerMixin, InkLayerMethods } from './view/inkLayer';
 import { perfOverlayMixin, PerfOverlayMethods } from './view/perfOverlay';
 import { radialMenuMixin, RadialMenuMethods } from './view/radialMenu';
-import { actionPanelsMixin, ActionPanelsMethods } from './view/actionPanels';
+import { DARK_PAPER } from './noteTheme';
 
 /** Built stroke path plus the data used to tell that the stroke has not changed. */
 export interface PathCacheEntry {
@@ -105,7 +107,27 @@ export default class HandwritingPlugin extends Plugin {
             name: 'Open calculator',
             callback: () => {
                 const v = this.app.workspace.getActiveViewOfType(HandwritingView);
-                if (v) v.toggleCalculator(); else this.openCalculator();
+                if (v) v.toggleCalculator('basic'); else this.openCalculator();
+            },
+        });
+        this.addCommand({
+            id: 'open-radial-menu',
+            name: 'Open radial menu (at the mouse pointer)',
+            checkCallback: (checking) => {
+                const v = this.app.workspace.getActiveViewOfType(HandwritingView);
+                if (!v) return false;
+                if (!checking) v.openRadialAtPointer();
+                return true;
+            },
+        });
+        this.addCommand({
+            id: 'open-mini-calculator',
+            name: 'Open mini calculator (+ − × ÷ √)',
+            checkCallback: (checking) => {
+                const v = this.app.workspace.getActiveViewOfType(HandwritingView);
+                if (!v) return false;
+                if (!checking) v.toggleCalculator('mini');
+                return true;
             },
         });
         this.addCommand({
@@ -214,8 +236,8 @@ export default class HandwritingPlugin extends Plugin {
             callback: () => { void saveConverterScript(this.app); },
         });
         this.addCommand({
-            id: 'favourite-zoom',
-            name: 'Zoom to favourite zoom (repeat to cycle)',
+            id: 'favorite-zoom',
+            name: 'Zoom to favorite zoom (repeat to cycle)',
             checkCallback: (checking: boolean) => {
                 const v = this.app.workspace.getActiveViewOfType(HandwritingView);
                 if (!v) return false;
@@ -224,8 +246,8 @@ export default class HandwritingPlugin extends Plugin {
             },
         });
         this.addCommand({
-            id: 'save-favourite-zoom',
-            name: 'Save current zoom as favourite',
+            id: 'save-favorite-zoom',
+            name: 'Save current zoom as favorite',
             checkCallback: (checking: boolean) => {
                 const v = this.app.workspace.getActiveViewOfType(HandwritingView);
                 if (!v) return false;
@@ -292,6 +314,8 @@ export default class HandwritingPlugin extends Plugin {
         const loaded: unknown = await this.loadData();
         const saved: Record<string, unknown> | null = loaded && typeof loaded === 'object' ? loaded as Record<string, unknown> : null;
         const st: Record<string, unknown> = Object.assign({}, DEFAULT_SETTINGS, saved);
+        // A fresh install starts from DEFAULT_SETTINGS as they are: the one-time changes below are for older settings.
+        const fresh = !saved;
         const oneOf = <T>(v: unknown, ok: readonly T[]): v is T => (ok as readonly unknown[]).includes(v);
         const strings = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
         const fix = (arr: unknown, def: string[]) => Array.isArray(arr) && arr.length === 5 && arr.every(isHexColor) ? (arr).map(c => c.toLowerCase()) : [...def];
@@ -308,23 +332,43 @@ export default class HandwritingPlugin extends Plugin {
         // 3.15: the pages panel replaces the old Pages dialog – put its button on the toolbar once.
         if (!st.pagesPanelIntro) {
             st.pagesPanelIntro = true;
-            if (Array.isArray(st.quickActions) && !st.quickActions.includes('pages')) st.quickActions = [...strings(st.quickActions), 'pages'];
+            if (!fresh && Array.isArray(st.quickActions) && !st.quickActions.includes('pages')) st.quickActions = [...strings(st.quickActions), 'pages'];
+        }
+        // The mini calculator is no toolbar button any more (it is in the radial menu); the pages panel has a handle
+        // at the edge of the view, so its toolbar button goes once (it stays in the ⋯ menu and can be added back).
+        if (Array.isArray(st.quickActions)) st.quickActions = strings(st.quickActions).filter(id => id !== 'minicalc');
+        if (!st.pagesHandleIntro) {
+            st.pagesHandleIntro = true;
+            if (!fresh && Array.isArray(st.quickActions) && st.pagesPanelHandle !== false) st.quickActions = strings(st.quickActions).filter(id => id !== 'pages');
         }
         // 3.20: the circuit builder – put its button on the toolbar once.
         if (!st.circuitIntro) {
             st.circuitIntro = true;
-            if (Array.isArray(st.quickActions) && !st.quickActions.includes('circuit')) st.quickActions = [...strings(st.quickActions), 'circuit'];
+            if (!fresh && Array.isArray(st.quickActions) && !st.quickActions.includes('circuit')) st.quickActions = [...strings(st.quickActions), 'circuit'];
         }
         for (const k of ['minimapStyle', 'minimapSize', 'minimapThumbs', 'minimapLength']) delete st[k];
         if (typeof st.pdfExportFolder !== 'string') st.pdfExportFolder = '';
         if (typeof st.pdfLastFolder !== 'string') st.pdfLastFolder = '';
         if (!oneOf(st.penButtonAction, ['none', 'snip', 'menu', 'undo', 'redo', 'swap', 'hold', 'radial'])) st.penButtonAction = DEFAULT_SETTINGS.penButtonAction;
+        if (!Array.isArray(st.radialItems)) st.radialItems = [...DEFAULT_SETTINGS.radialItems];
+        st.radialItems = [...new Set(strings(st.radialItems))].slice(0, 8);
+        // radial menu colors: its own list (the previous version kept only how many recent colors to show)
+        const rc = st.radialColors;
+        const hex = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+        if (Array.isArray(rc)) st.radialColors = rc.filter(hex).slice(0, 4);
+        else {
+            const n = typeof rc === 'number' && Number.isFinite(rc) ? Math.max(0, Math.min(4, Math.round(rc))) : 3;
+            st.radialColors = [...strings(st.penPalette).filter(hex), ...DEFAULT_SETTINGS.radialColors].filter((c, i, a) => a.indexOf(c) === i).slice(0, n);
+        }
+        if (!oneOf(st.radialSize, ['compact', 'normal', 'large'])) st.radialSize = 'compact';
+        st.solidColors = (Array.isArray(st.solidColors) ? (st.solidColors as unknown[]).filter(hex).map(c => c.toLowerCase()) : []).filter((c, i, a) => a.indexOf(c) === i).slice(-8);
+        // 3.22: Contents is a tab of the pages panel – no toolbar / radial menu button of its own any more
+        st.radialItems = strings(st.radialItems).filter(id => id !== 'contents');
+        if (typeof st.pagesPanelHandle !== 'boolean') st.pagesPanelHandle = true;
         if (!oneOf(st.penHoldTool, ['pen', 'lasso', 'eraser', 'highlighter'])) st.penHoldTool = 'eraser';
         if (typeof st.fingerTapUndo !== 'boolean') st.fingerTapUndo = false;
         delete st.haptics;   // vibration was tried in development and removed
-        // the ribbon style (tried in development) became the panels style
-        if (st.menuStyle === 'ribbon') st.menuStyle = 'panels';
-        if (!oneOf(st.menuStyle, ['classic', 'panels'])) st.menuStyle = 'classic';
+        delete st.menuStyle;   // 3.22: the "Insert button and panels" menu style was removed (only the classic ⋯ menu)
         if (!oneOf(st.highlighterErase, ['off', 'whole', 'partial'])) st.highlighterErase = 'partial';
         // 3.16: "erase shapes" switch + whole/partial merged into one off/whole/partial setting.
         if (st.shapeEraseOn === false) st.shapeErase = 'off';
@@ -341,13 +385,11 @@ export default class HandwritingPlugin extends Plugin {
         if (st.pdfLastKind !== 'vault' && st.pdfLastKind !== 'disk') st.pdfLastKind = 'vault';
         let quick = Array.isArray(st.quickActions) ? strings(st.quickActions) : [...DEFAULT_QUICK_ACTIONS];
         quick = quick.map(x => x === 'pagestyle' ? 'pages' : x).filter((x, i, a) => QUICK_ACTIONS.some(q => q.id === x) && a.indexOf(x) === i);
-        // v3.10: first run with the configurable toolbar – add the contents button.
-        if (saved && !Array.isArray(saved.toolbarHidden) && !quick.includes('contents')) quick.push('contents');
         st.toolbarHidden = strings(st.toolbarHidden).filter((x, i, a) => TOOLBAR_ITEMS.some(t => t.id === x) && a.indexOf(x) === i);
         if (typeof st.debugLog !== 'boolean') st.debugLog = false;
         if (typeof st.dimInactivePages !== 'boolean') st.dimInactivePages = true;
-        // v3.16: "writing zoom" replaced by the zoom button (current zoom + favourites). The previously saved zoom
-        // becomes the first favourite and the zoom button takes the place of the previous zoom buttons on the toolbar.
+        // v3.16: "writing zoom" replaced by the zoom button (current zoom + favorites). The previously saved zoom
+        // becomes the first favorite and the zoom button takes the place of the previous zoom buttons on the toolbar.
         const okZ = (z: unknown): z is number => typeof z === 'number' && z >= 0.4 && z <= 4;
         let presets = Array.isArray(st.zoomPresets) ? (st.zoomPresets as unknown[]).filter(okZ) : [];
         if (saved && saved.zoomPresets === undefined) {
@@ -371,7 +413,9 @@ export default class HandwritingPlugin extends Plugin {
         st.shapeSizes = cleanSizes(st.shapeSizes, DEFAULT_SHAPE_SIZES, SIZE_LIMITS.shape[0], SIZE_LIMITS.shape[1]);
         if (typeof st.middleMousePan !== 'boolean') st.middleMousePan = true;
         if (typeof st.panKey !== 'string') st.panKey = 'Space';
-        if (!oneOf(st.toolOptionsLayout, ['popup', 'dock'])) st.toolOptionsLayout = 'popup';
+        if (typeof st.radialKey !== 'string') st.radialKey = '';
+        if (!oneOf(st.toolOptionsLayout, ['popup', 'dock', 'side'])) st.toolOptionsLayout = DEFAULT_SETTINGS.toolOptionsLayout;
+        if (!oneOf(st.newNoteStyle, ['light', 'dark'])) st.newNoteStyle = 'light';
         // Hand tool (added later): it starts in the ⋯ menu – it can be put on the toolbar in the settings.
         if (!st.handToolIntro) {
             st.handToolIntro = true;
@@ -380,7 +424,7 @@ export default class HandwritingPlugin extends Plugin {
         }
         for (const k of ['oledDarkPaper', 'oledDimToolbar', 'oledPixelShift', 'oledIdleDim']) if (typeof st[k] !== 'boolean') st[k] = false;
         if (!oneOf(st.oledIdleMinutes, [1, 2, 3, 5, 10, 15, 30])) st.oledIdleMinutes = 3;
-        if (typeof st.longPressMs !== 'number' || !(st.longPressMs >= 150 && st.longPressMs <= 1500)) st.longPressMs = 350;
+        if (typeof st.longPressMs !== 'number' || !(st.longPressMs >= 150 && st.longPressMs <= 1500)) st.longPressMs = DEFAULT_SETTINGS.longPressMs;
         if (!oneOf(st.canvasQuality, ['high', 'balanced', 'fast'])) st.canvasQuality = 'balanced';
         if (typeof st.lowLatencyInk !== 'boolean') st.lowLatencyInk = true;
         if (typeof st.perfOverlay !== 'boolean') st.perfOverlay = false;
@@ -395,7 +439,7 @@ export default class HandwritingPlugin extends Plugin {
         this.settings = st as unknown as HandwritingSettings;
     }
 
-    /** Tool memory (colours, sizes, shape options) from saved data – unknown or invalid values fall back to defaults. */
+    /** Tool memory (colors, sizes, shape options) from saved data – unknown or invalid values fall back to defaults. */
     readMemory(raw: unknown): ToolMemory {
         const m: Record<string, unknown> = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
         const mem = defaultMemory();
@@ -546,7 +590,9 @@ export default class HandwritingPlugin extends Plugin {
             }
         }
 
-        await this.app.vault.create(filePath, JSON.stringify({ pages: [{ strokes: [] }] }));
+        // A dark note keeps its black paper in the file (so it is dark everywhere, also in PDF exports).
+        const note = this.settings.newNoteStyle === 'dark' ? { defaults: { paper: DARK_PAPER }, pages: [{ strokes: [] }] } : { pages: [{ strokes: [] }] };
+        await this.app.vault.create(filePath, JSON.stringify(note));
         await this.app.workspace.openLinkText(filePath, '', true);
     }
 }
@@ -588,9 +634,9 @@ export class HandwritingView extends TextFileView {
     customPen: string[] = [];
     customHigh: string[] = [];
     shapeColor = '#000000';
-    /** Fill colour of new filled shapes ('' = the same as the outline). */
+    /** Fill color of new filled shapes ('' = the same as the outline). */
     shapeFillColor = '';
-    /** What the palette changes for the shape tool / selected shapes: the outline or the fill colour. */
+    /** What the palette changes for the shape tool / selected shapes: the outline or the fill color. */
     shapeColorTarget: 'line' | 'fill' = 'line';
     customShape: string[] = [];
 
@@ -632,7 +678,7 @@ export class HandwritingView extends TextFileView {
         if (this.memTimer !== null) window.clearTimeout(this.memTimer);
         this.memTimer = window.setTimeout(() => { this.memTimer = null; void this.plugin.saveSettings(); }, 400);
     }
-    // Thin / medium / thick widths – set in Settings → Pen and touch → Thickness.
+    // Thin / medium / thick widths – set in Settings → Pen → Thickness.
     get penSizes(): number[] { return this.plugin.settings.penSizes; }
     get shapeSizes(): number[] { return this.plugin.settings.shapeSizes; }
     get highSizes(): number[] { return this.plugin.settings.highSizes; }
@@ -662,7 +708,7 @@ export class HandwritingView extends TextFileView {
     toolSeen: HandwritingView['currentTool'] = 'pen';
     /** Tool used while the pen side button is held ('hold'); null = the current tool. */
     tempTool: 'pen' | 'lasso' | 'eraser' | 'highlighter' | null = null;
-    /** Pen colours picked recently, newest first (radial menu). */
+    /** Pen colors picked recently, newest first (radial menu). */
     recentPenColors: string[] = [];
     radialEl: HTMLElement | null = null;
     radialClose: (() => void) | null = null;
@@ -671,6 +717,8 @@ export class HandwritingView extends TextFileView {
     /** Fits the tool dock again (its content got wider / narrower) and closes its "⋯" submenu. */
     refitToolDock: (() => void) | null = null;
     closeToolDockPop: (() => void) | null = null;
+    /** Side dock: the pen was lifted at this height (client y) – the dock moves there (toolbar.ts). */
+    dockFollowPen: ((clientY: number) => void) | null = null;
     /** Updates the grab cursor (pan key held / Hand tool). */
     syncPanCursor: (() => void) | null = null;
     /** Tool used before the automatic switch to the lasso (after inserting an image / plot / pasting). */
@@ -678,23 +726,17 @@ export class HandwritingView extends TextFileView {
 
     // Lasso selection
     selection: Selection | null = null;
-    /** Last style change of the selection (consecutive colour changes are merged into one undo step). */
+    /** Last style change of the selection (consecutive color changes are merged into one undo step). */
     lastAttrEntry: { entry: HistoryEntry; key: string; at: number } | null = null;
     selMenuBtn: HTMLButtonElement | null = null;
     splitBtn: HTMLButtonElement | null = null;
 
     calcPanelEl: HTMLElement | null = null;
     calcBtn: HTMLElement | null = null;
+    calcFadeOff: (() => void) | null = null;
     quickHost: HTMLElement | null = null;
     moreMenuHidden: (() => void) | null = null;
     moreBtn: HTMLElement | null = null;
-    /** "+ Insert" button (menu style 'panels'). */
-    insertBtn: HTMLElement | null = null;
-    /** The open action panel ("+ Insert" / ⋯ in menu style 'panels'). */
-    actionPopKey: string | null = null;
-    actionPopClose: (() => void) | null = null;
-    /** The menu style the toolbar shows now (a change closes an open panel). */
-    menuStyleShown: HandwritingSettings['menuStyle'] | null = null;
     activePageIndex = 0;
     redrawTimer: number | null = null;
     virtRaf: number | null = null;
@@ -736,7 +778,7 @@ export class HandwritingView extends TextFileView {
     assetLoading: Map<string, Promise<string | null>> = new Map();
     /** Grows every time the note in the view changes: image loads started for the previous note are dropped. */
     assetGen = 0;
-    /** Theme accent colour (read once, cleared when the theme / CSS changes). */
+    /** Theme accent color (read once, cleared when the theme / CSS changes). */
     accentCache: string | null = null;
     /** Page objects the page elements were last built from (undo history follows the pages when they are reordered). */
     builtPages: PageData[] = [];
@@ -772,6 +814,16 @@ export class HandwritingView extends TextFileView {
     lastPenButtonAt = 0;
     /** Last time a pen event reported the barrel button pressed (tells it apart from Windows press-and-hold). */
     lastPenBarrelAt = 0;
+    /** When a pen event last had the side button held (one press = one action, see penButton.ts). */
+    penBarrelSeenAt = 0;
+    /** Removes the pen button diagnosis listeners (set while Debug logging is on). */
+    penDiagOff: (() => void) | null = null;
+    /** Side button state of each pen (bit 2 of `buttons`), to catch the moment it is pressed – also while hovering or writing. */
+    penBarrel = new Map<number, boolean>();
+    /** The side button was pressed while writing: the stroke being written is dropped when the pen is lifted. */
+    abortPenStroke = false;
+    /** Where the mouse / pen was last over the note (screen px) – the radial menu opened by a hotkey appears there. */
+    lastPointerClient: { x: number; y: number } | null = null;
     cancelTouchGestures: (() => void) | null = null;
 
     // Moving the selection between pages
@@ -787,6 +839,8 @@ export class HandwritingView extends TextFileView {
     pinnedPageIdx = -1;
     /** "12 / 40" indicator beside the current page. */
     pageNumEl: HTMLElement | null = null;
+    pagesHandleEl: HTMLElement | null = null;
+    pagesHandleBound = false;
     pageNumW = 0;
     pageNumTimer: number | null = null;
     /** Accent frame around the current page (screen pixels, see placeCurrentFrame). */
@@ -819,6 +873,8 @@ export class HandwritingView extends TextFileView {
     ppStyleRefresh: (() => void) | null = null;
     ppStyleCleanup: (() => void) | null = null;
     ppCleanup: (() => void) | null = null;
+    /** When the pages panel was last closed by a tap outside it (that tap must not open it again). */
+    ppOutsideClosedAt = 0;
     roomTimer: number | null = null;
     /** Version history: state after loading (in the form written by the plugin) and hash of the last known content. */
     baseCanonical = '';
@@ -1103,6 +1159,7 @@ export class HandwritingView extends TextFileView {
         this.migrateErasers();
         this.captureLoadedState();
         this.clearHistory();
+        this.adaptInkToNote();   // white pen in a dark note, black in a light one
         // An older note without a permanent id gets one once and for all (otherwise it would get a new one on every open).
         if (this.idAssigned && !this.readOnly) { this.idAssigned = false; window.setTimeout(() => this.requestSave(), 1500); }
         if (this.pagesWrapper) this.buildPageElements();
@@ -1239,27 +1296,44 @@ export class HandwritingView extends TextFileView {
             const t = e.target as Node;
             const onNav = !!this.pagesPanelEl && this.pagesPanelEl.contains(t);
             if (!onNav && (e.type === 'pointerdown' || e.buttons !== 0)) this.lastActivityAt = performance.now();
-            if (e.type === 'pointerdown' || e.type === 'pointermove') this.lastPointerType = e.pointerType;
+            if (e.type === 'pointerdown' || e.type === 'pointermove') { this.lastPointerType = e.pointerType; this.lastPointerClient = { x: e.clientX, y: e.clientY }; }
             if (e.pointerType !== 'pen') return;
-            this.lastPenAt = performance.now();
-            if ((e.buttons & 2) !== 0 || e.button === 2) this.lastPenBarrelAt = performance.now();
-            const barrelDown = e.type === 'pointerdown' && (e.button === 2 || (e.buttons & 2) !== 0);
+            const now = performance.now();
+            this.lastPenAt = now;
+            if ((e.buttons & 2) !== 0 || e.button === 2) this.lastPenBarrelAt = now;
+            // The side button pressed now? Pressed with the pen on the screen (pointerdown), or a pointermove whose
+            // buttons gained bit 2. Windows pens report the button only with the tip on the screen, and while it stays
+            // held they repeat pointerover events with it every ~0.8 s – one press runs the action once (penButton.ts).
+            const held = (e.buttons & 2) !== 0;
+            const was = this.penBarrel.get(e.pointerId) ?? false;
+            if (e.type === 'pointerup') this.penBarrel.delete(e.pointerId); else this.penBarrel.set(e.pointerId, held);
+            if (this.plugin.settings.debugLog && (held !== was || e.button === 2)) debugLog('pen button', e.type, 'id', e.pointerId, 'button', e.button, 'buttons', e.buttons, 'pressure', e.pressure);
+            const rising = barrelRising(e.type, held, was, now, this.penBarrelSeenAt);
+            if (held) this.penBarrelSeenAt = now;
+            const barrelDown = (e.type === 'pointerdown' && (e.button === 2 || held)) || rising;
+            // While the radial menu is open the pen slides over the page to pick: the page doesn't draw meanwhile.
+            if (this.radialEl && e.type === 'pointermove') { e.stopPropagation(); return; }
             if (this.plugin.settings.penButtonAction === 'hold') {
                 // Held side button: this stroke is drawn with the hold tool (the event goes on to the page as usual).
                 if (barrelDown) this.tempTool = this.plugin.settings.penHoldTool;
             } else if (barrelDown || (e.type === 'pointermove' && e.button === 2)) {
-                // Pen side button: don't draw, run the configured action instead.
+                // Pen side button: don't draw, run the configured action instead. Pressed in the middle of a stroke:
+                // that stroke is dropped (it ends when the pen is lifted, see input.ts).
+                if (e.type !== 'pointerdown' && (e.buttons & 1) !== 0 && this.plugin.settings.penButtonAction !== 'none') this.abortPenStroke = true;
                 e.preventDefault();
                 e.stopPropagation();
                 this.runPenButton(e.clientX, e.clientY);
                 return;
             }
+            if (e.type === 'pointerdown') this.abortPenStroke = false;
             if (e.type === 'pointerdown' && this.plugin.settings.palmRejection !== 'off' && this.cancelTouchGestures) this.cancelTouchGestures();
         };
         this.registerDomEvent(this.scrollArea, 'pointerdown', markPen, { capture: true });
         this.registerDomEvent(this.scrollArea, 'pointermove', markPen, { capture: true });
         this.registerDomEvent(this.scrollArea, 'pointerup', markPen, { capture: true });
         this.registerDomEvent(this.scrollArea, 'pointerover', markPen, { capture: true });
+        this.setupPenButtonDiag();
+        this.register(() => { this.penDiagOff?.(); this.penDiagOff = null; });
         // The stroke drawn with the held side button has ended (bubbling phase: after the page has handled it).
         for (const ev of ['pointerup', 'pointercancel'] as const) {
             this.registerDomEvent(window, ev, (e: PointerEvent) => { if (e.pointerType === 'pen' && this.tempTool) this.tempTool = null; });
@@ -1284,14 +1358,55 @@ export class HandwritingView extends TextFileView {
             this.sizeInkLayer();
             if (!this.relayoutIfNeeded()) this.applyManualZoom();   // 'auto' two-page view follows the view width
             if (this.layoutToolbar) this.layoutToolbar();
+            this.buildPagesHandle();   // a narrow window: the handle moves to the bottom edge
         });
         this.resizeObserver.observe(this.scrollArea);
+    }
+
+    /**
+     * Diagnosis of the pen's side button: with Debug logging on, every event that might carry it is logged (pointer
+     * events of the pen whose buttons change, mouse buttons, the context menu, keys). Tested on a Windows pen: while it
+     * hovers or writes, the button sends nothing at all – only a press with the tip on the screen is reported.
+     * The listeners exist only while Debug logging is on (pointerrawupdate fires very often); called again after a
+     * settings change.
+     */
+    setupPenButtonDiag() {
+        const on = this.plugin.settings.debugLog;
+        if (on === !!this.penDiagOff) return;
+        if (!on) { this.penDiagOff?.(); this.penDiagOff = null; return; }
+        const win = this.contentEl.ownerDocument.defaultView ?? window;
+        const inView = (e: Event) => { const t = e.target as Node | null; return !!t && !!this.scrollArea?.contains(t); };
+        let lastButtons = -1;
+        const ptr = (e: PointerEvent) => {
+            if (e.pointerType !== 'pen' || !inView(e)) return;
+            if (e.buttons === lastButtons && e.type !== 'pointerover') return;
+            lastButtons = e.buttons;
+            debugLog('pen diag', e.type, 'button', e.button, 'buttons', e.buttons, 'pressure', e.pressure.toFixed(2));
+        };
+        const mouse = (e: MouseEvent) => {
+            const pt = (e as PointerEvent).pointerType ?? '';
+            const sinceHover = performance.now() - this.lastPenAt;
+            if (inView(e)) {
+                debugLog('pen diag', e.type, 'button', e.button, 'buttons', e.buttons, 'pointerType', pt || '-', 'pen seen', `${Math.round(sinceHover)} ms ago`,
+                    'touch events', String((e as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents ?? '-'));
+            }
+        };
+        const key = (e: KeyboardEvent) => {
+            if (performance.now() - this.lastPenAt < 2000) debugLog('pen diag', 'keydown', 'code', e.code, 'key', e.key);
+        };
+        const opts = { capture: true };
+        const types: [string, EventListener][] = [
+            ['pointerrawupdate', ptr as EventListener], ['pointermove', ptr as EventListener], ['pointerover', ptr as EventListener],
+            ['mousedown', mouse as EventListener], ['mouseup', mouse as EventListener], ['auxclick', mouse as EventListener], ['contextmenu', mouse as EventListener],
+            ['keydown', key as EventListener],
+        ];
+        for (const [t, fn] of types) win.addEventListener(t, fn, opts);
+        this.penDiagOff = () => { for (const [t, fn] of types) win.removeEventListener(t, fn, opts); };
     }
 
     async onClose() {
         this.posEnd();
         this.closeRadialMenu();
-        this.closeActionPop();
         if (this.resizeObserver) {
             this.resizeObserver.disconnect();
         }
@@ -1359,6 +1474,7 @@ export class HandwritingView extends TextFileView {
 
     // Called after the plugin settings change (palette, pressure...).
     refreshSettings() {
+        this.setupPenButtonDiag();
         // The pages panel is rebuilt so a changed side applies at once.
         const panelOpen = !!this.pagesPanelEl;
         if (panelOpen) this.closePagesPanel();
@@ -1369,7 +1485,6 @@ export class HandwritingView extends TextFileView {
         this.renderQuickSlots();
         if (this.refreshToolbarUI) this.refreshToolbarUI();
         if (this.applyToolbarItems) this.applyToolbarItems();
-        this.applyMenuStyle();
         if (this.applyToolOptionsLayout) this.applyToolOptionsLayout();
         this.syncPanCursor?.();
         this.applyOledCare();
@@ -1475,5 +1590,5 @@ export class HandwritingView extends TextFileView {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- the view's mixin methods (src/view/*.ts), added to the class right below
-export interface HandwritingView extends HistoryMethods, GeometryMethods, ImagesMethods, CanvasWindowMethods, ImageInsertMethods, PageToolsMethods, ThumbsMethods, CurrentPageMethods, PagesPanelMethods, ToolbarMethods, PdfIOMethods, StrokeDrawMethods, CalcPanelMethods, ClipboardMethods, MenusMethods, SelectionEditMethods, ShapeOpsMethods, VersionsMethods, PositionMethods, AssetsMethods, SelectionMethods, ContextMenuMethods, CircuitInsertMethods, NavigationMethods, InputMethods, PageSizeMethods, ContentsMethods, OledCareMethods, ZoomPanelMethods, TouchMethods, PrintMethods, InkLayerMethods, PerfOverlayMethods, RadialMenuMethods, ActionPanelsMethods, SolidInsertMethods {}
-Object.assign(HandwritingView.prototype, historyMixin, geometryMixin, imagesMixin, canvasWindowMixin, imageInsertMixin, pageToolsMixin, thumbsMixin, currentPageMixin, pagesPanelMixin, toolbarMixin, pdfIOMixin, strokeDrawMixin, calcPanelMixin, clipboardMixin, menusMixin, selectionEditMixin, shapeOpsMixin, versionsMixin, positionMixin, assetsMixin, selectionMixin, contextMenuMixin, circuitInsertMixin, navigationMixin, inputMixin, pageSizeMixin, contentsMixin, oledCareMixin, zoomPanelMixin, touchMixin, printMixin, inkLayerMixin, perfOverlayMixin, radialMenuMixin, actionPanelsMixin, solidInsertMixin);
+export interface HandwritingView extends HistoryMethods, GeometryMethods, ImagesMethods, CanvasWindowMethods, ImageInsertMethods, PageToolsMethods, ThumbsMethods, CurrentPageMethods, PagesPanelMethods, ToolbarMethods, PdfIOMethods, StrokeDrawMethods, CalcPanelMethods, ClipboardMethods, MenusMethods, SelectionEditMethods, ShapeOpsMethods, VersionsMethods, PositionMethods, AssetsMethods, SelectionMethods, ContextMenuMethods, CircuitInsertMethods, NavigationMethods, InputMethods, PageSizeMethods, ContentsMethods, OledCareMethods, ZoomPanelMethods, TouchMethods, PrintMethods, InkLayerMethods, PerfOverlayMethods, RadialMenuMethods, SolidInsertMethods, PagesHandleMethods {}
+Object.assign(HandwritingView.prototype, historyMixin, geometryMixin, imagesMixin, canvasWindowMixin, imageInsertMixin, pageToolsMixin, thumbsMixin, currentPageMixin, pagesPanelMixin, toolbarMixin, pdfIOMixin, strokeDrawMixin, calcPanelMixin, clipboardMixin, menusMixin, selectionEditMixin, shapeOpsMixin, versionsMixin, positionMixin, assetsMixin, selectionMixin, contextMenuMixin, circuitInsertMixin, navigationMixin, inputMixin, pageSizeMixin, contentsMixin, oledCareMixin, zoomPanelMixin, touchMixin, printMixin, inkLayerMixin, perfOverlayMixin, radialMenuMixin, solidInsertMixin, pagesHandleMixin);

@@ -44,7 +44,7 @@ export class DebugLogModal extends Modal {
         this.titleEl.setText('Debug log');
         const { contentEl } = this;
         if (!this.enabled()) {
-            contentEl.createEl('p', { cls: 'hw-debug-log-hint', text: 'Debug logging is off – turn it on in the plugin settings (Advanced) to collect messages.' });
+            contentEl.createEl('p', { cls: 'hw-debug-log-hint', text: 'Debug logging is off – turn it on in the plugin settings (Troubleshooting) to collect messages.' });
         }
         const bar = contentEl.createDiv({ cls: 'hw-debug-log-bar' });
         const copyBtn = bar.createEl('button', { text: 'Copy', cls: 'mod-cta' });

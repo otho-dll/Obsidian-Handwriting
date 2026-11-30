@@ -12,13 +12,28 @@ export interface Patch {
     wrapV?: boolean;
 }
 
-/** A solid for drawing: triangles (for hiding lines), sharp edges, curved surfaces (for outlines) and centre lines. */
+/**
+ * A solid for drawing: triangles (for hiding lines), sharp edges, curved surfaces (for outlines) and center lines.
+ * Every triangle belongs to a face (`triFace`: a flat face, a disc, or a whole curved surface) and has normals at its
+ * corners (`triN`, for shading). Faces and edges are numbered in the order they are built, so the same solid always
+ * gets the same numbers (the colors of single faces / edges are kept by these numbers).
+ */
 export interface SolidGeom {
     tris: [V3, V3, V3][];
+    triFace: number[];
+    triN: [V3, V3, V3][];
+    faceCount: number;
     sharp: V3[][];
     smooth: Patch[];
     axes: V3[][];
 }
+
+/** Edge number of the outline of curved surface `i` (sharp edges are numbered from 0). */
+export const CONTOUR_ID = 1000;
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const crossV = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 const TAU = Math.PI * 2;
 /** Segments of circles (sharp edges) and of curved surfaces around (triangles). */
@@ -26,35 +41,56 @@ const CIRCLE_SEG = 96, SURF_U = 64, SURF_V = 24;
 
 class Builder implements SolidGeom {
     tris: [V3, V3, V3][] = [];
+    triFace: number[] = [];
+    triN: [V3, V3, V3][] = [];
+    faceCount = 0;
     sharp: V3[][] = [];
     smooth: Patch[] = [];
     axes: V3[][] = [];
 
+    private tri(t: [V3, V3, V3], face: number, n: [V3, V3, V3]) { this.tris.push(t); this.triFace.push(face); this.triN.push(n); }
+    /** Flat triangles of one new face (its normal from the first triangle that has an area). */
+    private flat(tris: [V3, V3, V3][]) {
+        const face = this.faceCount++;
+        let n: V3 = [0, 0, 1];
+        for (const [a, b, c] of tris) { const x = crossV(sub(b, a), sub(c, a)); if (Math.hypot(...x) > 1e-12) { n = unit(x); break; } }
+        for (const t of tris) this.tri(t, face, [n, n, n]);
+    }
     /** Flat convex polygon (fan of triangles). */
-    face(pts: V3[]) { for (let i = 1; i < pts.length - 1; i++) this.tris.push([pts[0], pts[i], pts[i + 1]]); }
+    face(pts: V3[]) {
+        const t: [V3, V3, V3][] = [];
+        for (let i = 1; i < pts.length - 1; i++) t.push([pts[0], pts[i], pts[i + 1]]);
+        this.flat(t);
+    }
     /** Sharp edges of a polygon (closed). */
     loop(pts: V3[]) { this.sharp.push([...pts, pts[0]]); }
     edge(a: V3, b: V3) { this.sharp.push([a, b]); }
 
     /** Curved surface: triangles from a grid; `contour`: it also gets an outline. */
     patch(p: Patch, nu = SURF_U, nv = SURF_V, contour = true) {
-        const g: V3[][] = [];
-        for (let i = 0; i <= nu; i++) { g.push([]); for (let j = 0; j <= nv; j++) g[i].push(p.f(i / nu, j / nv)); }
+        const g: V3[][] = [], N: V3[][] = [];
+        for (let i = 0; i <= nu; i++) {
+            g.push([]); N.push([]);
+            for (let j = 0; j <= nv; j++) { g[i].push(p.f(i / nu, j / nv)); N[i].push(unit(p.n(i / nu, j / nv))); }
+        }
+        const face = this.faceCount++;
         for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-            this.tris.push([g[i][j], g[i + 1][j], g[i + 1][j + 1]]);
-            this.tris.push([g[i][j], g[i + 1][j + 1], g[i][j + 1]]);
+            this.tri([g[i][j], g[i + 1][j], g[i + 1][j + 1]], face, [N[i][j], N[i + 1][j], N[i + 1][j + 1]]);
+            this.tri([g[i][j], g[i + 1][j + 1], g[i][j + 1]], face, [N[i][j], N[i + 1][j + 1], N[i][j + 1]]);
         }
         if (contour) this.smooth.push(p);
     }
     /** Flat disc / ring at height z (r0 = 0: a disc). */
     disc(z: number, r1: number, r0 = 0) {
+        const t: [V3, V3, V3][] = [];
         for (let i = 0; i < CIRCLE_SEG; i++) {
             const a0 = TAU * i / CIRCLE_SEG, a1 = TAU * (i + 1) / CIRCLE_SEG;
             const o0: V3 = [r1 * Math.cos(a0), r1 * Math.sin(a0), z], o1: V3 = [r1 * Math.cos(a1), r1 * Math.sin(a1), z];
-            if (r0 <= 0) { this.tris.push([[0, 0, z], o0, o1]); continue; }
+            if (r0 <= 0) { t.push([[0, 0, z], o0, o1]); continue; }
             const i0: V3 = [r0 * Math.cos(a0), r0 * Math.sin(a0), z], i1: V3 = [r0 * Math.cos(a1), r0 * Math.sin(a1), z];
-            this.tris.push([i0, o0, o1], [i0, o1, i1]);
+            t.push([i0, o0, o1], [i0, o1, i1]);
         }
+        this.flat(t);
     }
     circle(z: number, r: number) { this.sharp.push(circlePts([0, 0, z], r)); }
     /** The z axis through the solid (drawSolid makes it run past the outline on the screen). */
@@ -115,7 +151,7 @@ function pyramid(B: Builder, n: number, R: number, h: number, axis = true) {
     if (axis) B.axisZ(-h / 2, h / 2);
 }
 
-/** The solid of `kind` with dimensions `p`, centred on the origin. */
+/** The solid of `kind` with dimensions `p`, centered on the origin. */
 export function buildSolid(kind: SolidKind, p: Record<string, number>): SolidGeom {
     const B = new Builder();
     switch (kind) {

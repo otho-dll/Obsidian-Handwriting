@@ -5,7 +5,7 @@ import { shrinkCanvas } from '../utils';
 
 export const canvasWindowMixin = defineMixin({
     // --- RESOLUTION, WINDOWED CANVASES AND PAGE VIRTUALIZATION ---
-    // Obsidian theme accent colour (selection, handles, frames).
+    // Obsidian theme accent color (selection, handles, frames).
     accentColor(): string {
         // Cached: reading a computed style every drag frame forces a style recalculation (cleared on 'css-change').
         if (this.accentCache === null) {
@@ -161,7 +161,7 @@ export const canvasWindowMixin = defineMixin({
     /**
      * Draws a stroke inside the clip region. A long stroke without a ready path (e.g. just cut by the eraser) is
      * drawn only in the pieces lying in the region – the cost depends on the region size, not the stroke length.
-     * The stroke looks exactly the same in the region (curves depend only on neighbouring points), and the ends
+     * The stroke looks exactly the same in the region (curves depend only on neighboring points), and the ends
      * of the pieces lie outside the clip region.
      */
     drawStrokeInRegion(ctx: CanvasRenderingContext2D, st: Stroke, x0: number, y0: number, x1: number, y1: number) {
@@ -589,7 +589,7 @@ export const canvasWindowMixin = defineMixin({
         else if (!url) delete el.dataset.src;
     },
 
-    // Centre of the visible part of the page (logical page coordinates).
+    // Center of the visible part of the page (logical page coordinates).
     getVisibleCenter(pageIndex: number): { x: number; y: number } {
         const vis = this.computeVisible(pageIndex);
         if (!vis) return { x: this.pageW(pageIndex) / 2, y: this.pageH(pageIndex) / 2 };

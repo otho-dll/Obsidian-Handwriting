@@ -18,7 +18,7 @@ export function circlePts(r: number, cx = 0, cy = 0, n = 36): Polyline {
 const arrowLocal = (len: number): Polyline[] => [[[-len, 0], [len, 0]], [[len - 5, -4.5], [len, 0], [len - 5, 4.5]]];
 const diamond = (r: number): Polyline => [[-r, 0], [0, -r], [r, 0], [0, r], [-r, 0]];
 
-/** Symbol in local coordinates: x along the branch (centre = 0), y across. */
+/** Symbol in local coordinates: x along the branch (center = 0), y across. */
 export function symbolLocal(type: ElType): { lines: Polyline[]; arrow?: Polyline[]; letter?: string } {
     switch (type) {
         case 'R': return { lines: [[[-24, -9], [24, -9], [24, 9], [-24, 9], [-24, -9]]] };

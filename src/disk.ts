@@ -8,7 +8,7 @@ export function canUseDisk(): boolean {
     return Platform.isDesktopApp && !!nodeRequire('fs') && !!nodeRequire('path');
 }
 
-/** System folder picker dialog. Returns null when cancelled or when the dialog isn't available. */
+/** System folder picker dialog. Returns null when canceled or when the dialog isn't available. */
 export async function pickDiskFolder(start?: string): Promise<string | null> {
     const dialog = electronDialog();
     if (!dialog) return null;

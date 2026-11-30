@@ -2,7 +2,7 @@
 
 This script converts handwritten notes to PDF. It only needs Python 3.8+ – nothing else to install.
 
-**Where to get it:** the plugin saves it in the vault root folder – plugin settings → Files and export →
+**Where to get it:** the plugin saves it in the vault root folder – plugin settings → Files → Export and import →
 "PDF without Obsidian (Python)" → *Save hnote2pdf.py*. The command "Copy terminal line to convert this note to PDF with Python"
 copies a ready-to-run command for the open note (just paste it into a terminal).
 
@@ -27,8 +27,8 @@ Options:
 
 - Vector handwriting (with pressure-based width), highlighter (flat or round ends), shapes, pen opacity.
 - Images, plots and imported PDF pages from the note's hidden folder (`.Name.hnote-data/attachments`).
-  If an image is missing, a grey rectangle takes its place and the script reports it.
-- The pattern and colour of every page, and its format: A4 portrait, A4 landscape or an "endless" page.
+  If an image is missing, a gray rectangle takes its place and the script reports it.
+- The pattern and color of every page, and its format: A4 portrait, A4 landscape or an "endless" page.
 - Page titles as bookmarks (table of contents) in the PDF reader.
 
 Pillow (`pip install pillow`) is optional. It speeds up large PNG images and can read less common formats

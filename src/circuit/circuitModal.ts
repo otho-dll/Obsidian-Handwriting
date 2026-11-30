@@ -1,4 +1,6 @@
 import { App, Menu, Modal, Notice, setIcon } from 'obsidian';
+import { polylinePath, svgEl } from '../svg';
+import { GearPopover, type GearRows } from '../gearPopover';
 import { layoutText, type Polyline } from './font';
 import { canonNormal, edgeById, edgeGeom, nodeById, projOnto, scene, symbolLocal, degrees, type Vec } from './geometry';
 import {
@@ -12,9 +14,8 @@ const W = SHEET_W, H = SHEET_H, G = GRID;
 /** Zoom limits of the sheet (pinch, wheel, Fit). */
 const ZMIN = 0.5, ZMAX = 3;
 const INK = '#1f2328', ACC = '#4f6fd8';
-const NS = 'http://www.w3.org/2000/svg';
 
-/** Options in the LOOK section. `line`: index into the pen sizes (thin / normal / bold). */
+/** Options of the editor. `line`: index into the pen sizes (thin / normal / bold); `size`: no longer used (circuits go in at a standard size) – kept so older notes stay valid. */
 export interface CircuitLook { size: number; line: number; autoNum: boolean; dots: boolean; allPlus: boolean; askLabel: boolean }
 /** Editor state kept for the whole Obsidian session (survives Cancel / ×). */
 export interface CircuitSession { circuit: Circuit; hist: string[]; redo: string[]; look: CircuitLook }
@@ -33,14 +34,8 @@ type Drag =
     | { type: 'el'; el: string; p: Vec; target: { edge: string; x: number; y: number } | null };
 
 const f1 = (v: number) => Math.round(v * 10) / 10;
-const pathD = (lines: Polyline[]) => lines.map(l => 'M' + l.map(p => f1(p[0]) + ' ' + f1(p[1])).join('L')).join('');
+const pathD = polylinePath;
 
-function svgEl<K extends keyof SVGElementTagNameMap>(parent: Element, tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
-    const e = activeDocument.createElementNS(NS, tag);
-    for (const k in attrs) e.setAttribute(k, String(attrs[k]));
-    parent.appendChild(e);
-    return e;
-}
 
 /** Small icon of an element symbol (palette buttons). */
 function iconSvg(parent: HTMLElement, t: ElType) {
@@ -68,9 +63,7 @@ export class CircuitModal extends Modal {
     private labelPre: string | null = null;
     private mouse: Vec = { x: 0, y: 0 };
     /** ⚙ menu: open state, so a second tap on the button closes it instead of opening it again. */
-    private optOpen = false;
-    private optWasOpen = false;
-    private optHiddenAt = 0;
+    private gear: GearPopover | null = null;
     /** Visible part of the sheet (editor px). Its aspect follows the board, so a tall board shows a tall sheet. */
     private vb = { x: 0, y: 0, w: W, h: H };
     private zoom = 1;
@@ -90,7 +83,7 @@ export class CircuitModal extends Modal {
     private redoBtn!: HTMLButtonElement;
     private ro: ResizeObserver | null = null;
 
-    constructor(app: App, private session: CircuitSession, private onInsert: (c: Circuit, look: CircuitLook) => void) {
+    constructor(app: App, private session: CircuitSession, private onInsert: (c: Circuit, look: CircuitLook) => void, private editing = false) {
         super(app);
         this.S = session.circuit;
     }
@@ -118,7 +111,7 @@ export class CircuitModal extends Modal {
         contentEl.empty();
         contentEl.addClass('hw-plot-modal', 'hw-circuit-modal');
         modalEl.addClass('mod-plot', 'mod-circuit');
-        this.titleEl.setText('Insert circuit');
+        this.titleEl.setText(this.editing ? 'Edit circuit' : 'Insert circuit');
 
         const wrap = contentEl.createDiv({ cls: 'hw-plot-wrap hw-circuit-wrap' });
         // Right column: the panels (scroll) and below them one bar with the tools and Cancel / Insert.
@@ -158,12 +151,8 @@ export class CircuitModal extends Modal {
         strip.createDiv({ cls: 'hw-circuit-strip-sep' });
         tool('scan', 'Fit the circuit in view', () => { this.fitView(true); this.render(); });
         tool('circle-help', 'How it works', () => this.helpEl.toggleClass('is-open', !this.helpEl.hasClass('is-open')));
-        const optBtn = tool('settings', 'Options', (ev) => {
-            // The menu closes itself on pointerdown outside it – a tap on the button while it was open only closes it.
-            if (this.optWasOpen || Date.now() - this.optHiddenAt < 350) { this.optWasOpen = false; return; }
-            this.showOptions(ev);
-        });
-        optBtn.addEventListener('pointerdown', () => { this.optWasOpen = this.optOpen; }, true);
+        const optBtn = tool('settings', 'Options: numbering, junction dots, + buttons, labels', () => { /* GearPopover */ });
+        this.gear = new GearPopover(contentEl, optBtn, rows => this.fillOptions(rows), () => this.render());
 
         this.helpEl = this.sheet.createDiv({ cls: 'hw-circuit-help' });
         const ul = this.helpEl.createEl('ul');
@@ -174,6 +163,7 @@ export class CircuitModal extends Modal {
             'Move branches: select one (or draw a lasso from empty space, or use Select more) and drag the blue ✥ handle.',
             'Tap a node, then drag it to move it. Drag an element to move it along the branch or to another one.',
             'Labels: U_1 or I_{x} for subscripts, ohm → Ω, uF → μF – or use the symbol buttons under the label.',
+            'Circuits are always drawn in black, at a standard size – select the drawing in the note and drag a corner to resize it.',
         ]) ul.createEl('li', { text: t });
         this.helpEl.addEventListener('pointerdown', () => this.helpEl.removeClass('is-open'));
 
@@ -181,7 +171,7 @@ export class CircuitModal extends Modal {
         const btns = strip;
         const cancel = btns.createEl('button', { text: 'Cancel' });
         cancel.onclick = () => this.close();
-        const ok = btns.createEl('button', { text: 'Insert circuit', cls: 'mod-cta' });
+        const ok = btns.createEl('button', { text: this.editing ? 'Update circuit' : 'Insert circuit', cls: 'mod-cta' });
         ok.onclick = () => {
             if (!this.S.edges.length) { this.toast('The circuit is empty.'); return; }
             this.onInsert(cloneCircuit(this.S), { ...this.look });
@@ -197,12 +187,13 @@ export class CircuitModal extends Modal {
 
     onClose() {
         this.ro?.disconnect();
+        this.gear?.close();
         window.clearTimeout(this.holdT);
         this.contentEl.empty();
     }
 
     // ---------- view: visible part of the sheet ----------
-    /** Matches the viewBox to the board's size (keeps the centre); the first time centres the circuit. */
+    /** Matches the viewBox to the board's size (keeps the center); the first time centers the circuit. */
     private syncViewBox() {
         const r = this.svg.getBoundingClientRect();
         if (r.width < 1 || r.height < 1) return;
@@ -217,7 +208,7 @@ export class CircuitModal extends Modal {
         const v = this.vb;
         this.svg.setAttribute('viewBox', `${f1(v.x)} ${f1(v.y)} ${f1(v.w)} ${f1(v.h)}`);
     }
-    /** Centres the view on the circuit. `zoomToo`: also zooms so it fills the view (otherwise only zooms out if it doesn't fit). */
+    /** Centers the view on the circuit. `zoomToo`: also zooms so it fills the view (otherwise only zooms out if it doesn't fit). */
     private fitView(zoomToo: boolean) {
         const r = this.svg.getBoundingClientRect();
         if (r.width < 1 || r.height < 1) return;
@@ -243,21 +234,14 @@ export class CircuitModal extends Modal {
     }
     private bounds() { const v = this.vb; return { x0: v.x, y0: v.y, x1: v.x + v.w, y1: v.y + v.h }; }
 
-    /** ⚙ menu: size in the note and editor options (checkable items). */
-    private showOptions(ev: MouseEvent) {
-        const menu = new Menu();
-        for (const [v, l] of [[0.75, 'Small in the note'], [1, 'Standard size in the note'], [1.3, 'Large in the note']] as const)
-            menu.addItem(i => i.setTitle(l).setChecked(this.look.size === v).onClick(() => { this.look.size = v; }));
-        menu.addSeparator();
-        const opt = (label: string, key: 'autoNum' | 'dots' | 'allPlus' | 'askLabel') =>
-            menu.addItem(i => i.setTitle(label).setChecked(this.look[key]).onClick(() => { this.look[key] = !this.look[key]; this.render(); }));
-        opt('Auto-number (R1, C1, L1, E1, I1)', 'autoNum');
-        opt('Junction dots', 'dots');
-        opt('Show + on all branches', 'allPlus');
-        opt('Ask for label after insert', 'askLabel');
-        menu.onHide(() => { this.optOpen = false; this.optHiddenAt = Date.now(); });
-        this.optOpen = true;
-        menu.showAtMouseEvent(ev);
+    /** ⚙ options (the same popover as in Insert solid): On / Off for each editor option. */
+    private fillOptions(rows: GearRows) {
+        const L = this.look;
+        rows.onOff('Automatic numbering (R1, C1, L1, E1, I1)', L.autoNum, v => { L.autoNum = v; });
+        rows.onOff('Junction dots', L.dots, v => { L.dots = v; });
+        rows.onOff('+ on all branches', L.allPlus, v => { L.allPlus = v; });
+        rows.onOff('Ask for a label after inserting an element', L.askLabel, v => { L.askLabel = v; });
+        rows.note('The circuit goes into the note in black at a standard size – resize it there.');
     }
 
     private palBtn(parent: HTMLElement, t: ElType, onClick: () => void): HTMLButtonElement {

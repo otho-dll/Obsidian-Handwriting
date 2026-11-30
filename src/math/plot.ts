@@ -380,7 +380,7 @@ function render2D(ctx: CanvasRenderingContext2D, spec: Plot2D, W: number, H: num
     const L = clean ? 28 : 46, R = clean ? 28 : 14, T = clean ? 26 : 14, B = clean ? 26 : 30;
     const pw = W - L - R, ph = H - T - B;
     if (spec.equal) {
-        // Same units per pixel horizontally and vertically (the narrower axis is expanded around its centre).
+        // Same units per pixel horizontally and vertically (the narrower axis is expanded around its center).
         const kx = (xmax - xmin) / pw, ky = (ymax - ymin) / ph;
         if (ky < kx) { const c = (ymin + ymax) / 2, h = kx * ph / 2; ymin = c - h; ymax = c + h; }
         else if (kx < ky) {

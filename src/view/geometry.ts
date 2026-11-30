@@ -136,7 +136,7 @@ export const geometryMixin = defineMixin({
         return !!s.fill && this.pointInPolygon(b.x, b.y, poly);
     },
 
-    /** Filled area: a filled rectangle / ellipse / triangle or a filled closed polygon (they have a fill colour). */
+    /** Filled area: a filled rectangle / ellipse / triangle or a filled closed polygon (they have a fill color). */
     isFilledArea(s: Stroke): boolean {
         return !s.isHighlighter && !!s.fill && ((!!s.shape && s.shape !== 'line') || (!!s.poly && !!s.closed));
     },

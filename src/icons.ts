@@ -3,7 +3,6 @@
 export const ICON_PEN = `<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>`;
 export const ICON_ERASER = `<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"></path><path d="M22 21H7"></path><path d="m5 11 9 9"></path>`;
 export const ICON_HIGHLIGHTER = `<path d="M9 11l-6 6v3h9l3-3"></path><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path>`;
-export const ICON_LASSO = `<path d="M14.5 4.5A2.5 2.5 0 0 0 12 2a2.5 2.5 0 0 0-2.5 2.5c0 1.25.9 2.34 2.1 2.49v6.52A5.51 5.51 0 0 0 5 18.5a5.5 5.5 0 0 0 11 0 5.51 5.51 0 0 0-4.6-5.49V6.99c1.2-.15 2.1-1.24 2.1-2.49Z"></path><path d="M9.5 13.5 12 11l2.5 2.5"></path>`;
 
 export const ICON_UNDO = `<path d="M9 14 4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>`;
 export const ICON_REDO = `<path d="m15 14 5-5-5-5"></path><path d="M20 9H10a6 6 0 0 0 0 12h3"></path>`;
@@ -11,7 +10,6 @@ export const ICON_TRASH = `<path d="M3 6h18"></path><path d="M8 6V4h8v2"></path>
 export const ICON_SELECT_RECT = `<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 3"></rect>`;
 export const ICON_SNIP = `<circle cx="6" cy="6" r="3"></circle><path d="M8.12 8.12 12 12"></path><path d="M20 4 8.12 15.88"></path><circle cx="6" cy="18" r="3"></circle><path d="M14.8 14.8 20 20"></path>`;
 export const ICON_FIT = `<path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path><path d="M9 12h6"></path><path d="m11 10-2 2 2 2"></path><path d="m13 10 2 2-2 2"></path>`;
-export const ICON_INSERT = `<rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M12 8v8"></path><path d="M8 12h8"></path>`;
 export const ICON_MORE = `<circle cx="5" cy="12" r="1.2" fill="currentColor"></circle><circle cx="12" cy="12" r="1.2" fill="currentColor"></circle><circle cx="19" cy="12" r="1.2" fill="currentColor"></circle>`;
 export const ICON_IMAGE = `<rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"></path>`;
 
@@ -31,6 +29,8 @@ export const ICON_DASH_SOLID = `<path d="M3 12h18"></path>`;
 export const ICON_DASH_DASHED = `<path d="M3 12h4"></path><path d="M10 12h4"></path><path d="M17 12h4"></path>`;
 export const ICON_DASH_DASHDOT = `<path d="M2 12h7"></path><path d="M12.5 12h.01"></path><path d="M16 12h6"></path>`;
 export const ICON_DASH_DOTTED = `<path d="M4 12h.01"></path><path d="M9 12h.01"></path><path d="M14 12h.01"></path><path d="M19 12h.01"></path>`;
+/** The mini calculator (radial menu): a small calculator with a "shrink" arrow in the corner. */
+export const ICON_CALC_MINI = `<rect x="3" y="8" width="11" height="14" rx="1.5"></rect><path d="M6 11.5h5"></path><path d="M6 15h.01"></path><path d="M8.5 15h.01"></path><path d="M11 15h.01"></path><path d="M6 18.5h.01"></path><path d="M8.5 18.5h.01"></path><path d="M11 18.5h.01"></path><path d="M21 3l-5 5"></path><path d="M16 4v4h4"></path>`;
 export const ICON_CALC = `<rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M8 6h8"></path><path d="M8 11h.01"></path><path d="M12 11h.01"></path><path d="M16 11h.01"></path><path d="M8 15h.01"></path><path d="M12 15h.01"></path><path d="M16 15h.01"></path><path d="M8 19h.01"></path><path d="M12 19h.01"></path><path d="M16 19h.01"></path>`;
 export const ICON_SOLID = `<path d="M12 2.8 4 7.2v9.6l8 4.4 8-4.4V7.2z"></path><path d="M4 7.2 12 11.6l8-4.4"></path><path d="M12 11.6v9.6"></path>`;
 export const ICON_CIRCUIT = `<path d="M2 12h5"></path><path d="M17 12h5"></path><rect x="7" y="9" width="10" height="6" rx="1"></rect><path d="M4 12v6h16v-6"></path>`;
@@ -41,7 +41,6 @@ export const ICON_PDF_IN = `<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2
 export const ICON_PRINT = `<path d="M6 9V3h12v6"></path><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><path d="M6 14h12v7H6z"></path>`;
 export const ICON_PDF_OUT = `<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path><path d="M12 17v-6"></path><path d="m9.5 13.5 2.5-2.5 2.5 2.5"></path>`;
 export const ICON_HISTORY = '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>';
-export const ICON_CONTENTS = '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>';
 export const ICON_ZOOM_PEN = '<circle cx="10" cy="10" r="7"/><path d="m21 21-6-6"/><path d="M7.5 12.5 11.8 8.2a1 1 0 0 1 1.4 1.4L8.9 13.9 7 14.5z"/>';
 
 /** Shapes tool on the toolbar: one fixed icon (triangle, square, circle) – the chosen shape is in its options. */
@@ -64,7 +63,7 @@ export function shapeFillIcons(shape: string, right: boolean): { none: string; s
     };
 }
 
-/** Thickness sample: a short wave (thin / medium / thick) in the colour of the CSS variable --dot. */
+/** Thickness sample: a short wave (thin / medium / thick) in the color of the CSS variable --dot. */
 export const WAVE_WIDTHS = [1.5, 3, 5];
 export function thicknessWaveSvg(i: number): string {
     const d = 'M3 14 C 9 3, 17 19, 25 6';

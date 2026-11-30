@@ -2,7 +2,45 @@ import { defineMixin } from './mixin';
 import { Menu, Notice, Platform } from 'obsidian';
 import { MENU_LAYOUT, QUICK_ACTIONS, quickAction } from '../quickActions';
 
+/** One action of the ⋯ menu. `id`: the quick action behind it (for its Obsidian menu icon). */
+export interface ActionItem {
+    id: string;
+    title: string;
+    checked: boolean;
+    run: () => void;
+}
+
 export const menusMixin = defineMixin({
+    /** Whether an action appears in the menus on this device. */
+    actionVisible(id: string): boolean {
+        const a = quickAction(id);
+        return !!a && (!a.windowsOnly || Platform.isWin);
+    },
+
+    /**
+     * Items for the actions `ids` that are not on the toolbar already; `anchor` is where panels opened by an action
+     * (zoom, contents) attach.
+     */
+    actionItems(ids: string[], anchor: () => HTMLElement | undefined): ActionItem[] {
+        const onBar = new Set(this.plugin.settings.quickActions);
+        const out: ActionItem[] = [];
+        for (const id of ids) {
+            const a = quickAction(id);
+            if (!a || !this.actionVisible(id) || onBar.has(id)) continue;
+            const title = id === 'zoom' ? `Zoom (${Math.round(this.currentZoom * 100)}%)…` : a.title;
+            const checked = id === 'calculator' ? !!this.calcPanelEl : id === 'pages' ? !!this.pagesPanelEl : false;
+            out.push({
+                id, title, checked,
+                run: () => {
+                    // panels that open next to a button wait until the menu has gone (its closing tap would close them)
+                    if (id === 'zoom') window.setTimeout(() => this.runQuickAction(id, anchor()), 30);
+                    else this.runQuickAction(id, anchor());
+                },
+            });
+        }
+        return out;
+    },
+
     /** Shows a menu right below the toolbar (not over it), aligned to the button. */
     showMenuBelow(menu: Menu, anchor: HTMLElement) {
         const tb = this.contentEl.querySelector<HTMLElement>('.hw-toolbar');
@@ -15,7 +53,7 @@ export const menusMixin = defineMixin({
         else menu.showAtPosition({ x: Math.max(8, r.left), y });
     },
 
-    /** "More" menu (menu style 'classic'): flat, no submenus. */
+    /** "More" menu: flat, no submenus. */
     showMoreMenu(anchorEl: HTMLElement) {
         const st = this.plugin.settings;
         const change = (apply: () => void) => { apply(); void this.plugin.saveSettings(); this.plugin.refreshViews(); };
@@ -51,7 +89,7 @@ export const menusMixin = defineMixin({
             if (any) menu.addSeparator();
             any = true;
             for (const it of items) menu.addItem(i => {
-                i.setTitle(it.title).setIcon(quickAction(it.id ?? '')?.menuIcon ?? 'circle').onClick(it.run);
+                i.setTitle(it.title).setIcon(quickAction(it.id)?.menuIcon ?? 'circle').onClick(it.run);
                 if (it.checked) i.setChecked(true);
             });
         }
@@ -67,7 +105,7 @@ export const menusMixin = defineMixin({
     openPluginSettings() {
         // App.setting is not in the public API typings.
         const setting = (this.app as unknown as { setting?: { open?: () => void; openTabById?: (id: string) => void } }).setting;
-        if (!setting?.open) { new Notice('Open Settings → Community plugins → Handwriting → Toolbar.'); return; }
+        if (!setting?.open) { new Notice('Open Settings → Handwritten Notebook → Appearance → Toolbar.'); return; }
         setting.open();
         setting.openTabById?.(this.plugin.manifest.id);
     },
@@ -90,7 +128,7 @@ export const menusMixin = defineMixin({
                 // Zoom button: the current zoom instead of an icon; clicking opens the zoom panel.
                 const zb = host.createEl('button', { cls: 'hw-tool-btn hw-zoom-btn', text: `${Math.round(this.currentZoom * 100)}%` });
                 zb.setAttribute('aria-label', 'Zoom');
-                zb.setAttribute('title', 'Zoom – fit width, 100%, favourite zoom levels');
+                zb.setAttribute('title', 'Zoom – fit width, 100%, favorite zoom levels');
                 zb.onclick = () => this.runQuickAction(id, zb);
                 this.zoomBtn = zb;
                 continue;
@@ -106,8 +144,9 @@ export const menusMixin = defineMixin({
     runQuickAction(id: string, anchor?: HTMLElement) {
         switch (id) {
             case 'zoom': if (anchor) this.toggleZoomPanel(anchor); else this.cycleZoomPreset(); break;
-            case 'contents': if (anchor) this.toggleContentsPanel(anchor); else this.openGoToPage(); break;
-            case 'calculator': this.toggleCalculator(); break;
+            // from the toolbar and the menus: the basic calculator (the mini one is in the radial menu)
+            case 'calculator': this.toggleCalculator('basic'); break;
+            case 'minicalc': this.toggleCalculator('mini'); break;
             case 'fit': this.fitToWidth(); break;
             case 'plot': this.insertPlot(); break;
             case 'circuit': this.insertCircuit(); break;

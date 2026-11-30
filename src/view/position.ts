@@ -78,7 +78,7 @@ export const positionMixin = defineMixin({
         this.posLast = null;
         const saved = this.plugin.settings.lastPositions[key];
         const target: SavedPos = saved ? { page: saved.page, off: saved.off, zoom: saved.zoom } : { page: 0, off: -10, zoom: this.currentZoom };
-        // Favourite writing zoom: the note opens at the remembered place, but always with this zoom.
+        // Favorite writing zoom: the note opens at the remembered place, but always with this zoom.
         const oz = this.plugin.settings.openZoom;
         if (oz) target.zoom = oz;
         this.posLog('begin', key, 'target', target, 'visible', this.posVisible());

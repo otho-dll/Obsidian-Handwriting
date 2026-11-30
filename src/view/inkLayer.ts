@@ -18,7 +18,7 @@ export const inkLayerMixin = defineMixin({
         // right above the page column (below the page number and panels)
         if (this.pagesWrapper && this.pagesWrapper.parentElement === this.scrollArea) this.pagesWrapper.after(c);
         else this.scrollArea.appendChild(c);
-        // No "desynchronized" (low-latency) mode: on some devices it made the layer an opaque grey sheet over the pages.
+        // No "desynchronized" (low-latency) mode: on some devices it made the layer an opaque gray sheet over the pages.
         const ctx = c.getContext('2d');
         if (!ctx) { c.remove(); return; }
         this.inkCanvas = c;

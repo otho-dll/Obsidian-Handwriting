@@ -31,8 +31,8 @@ npm-debug.log*
 Thumbs.db
 desktop.ini
 
-# Local path to the vault plugin folder (used by scripts/deploy.mjs)
-.vault-plugin-dir
+# Local paths to the vault plugin folder (scripts/deploy.mjs reads .vault-plugin-dir; copies for other machines too)
+.vault-plugin-dir*
 
-# Private developer notes
-docs/DEV-NOTES.md
+# Private files: developer notes, plans, screenshots (the README banner lives in .github/assets)
+docs/

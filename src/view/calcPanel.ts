@@ -1,19 +1,44 @@
+import { setIcon } from 'obsidian';
 import { defineMixin } from './mixin';
 import { CalculatorCore } from '../math/calculator';
 
+/** The mini calculator fades while you write next to it, and comes back this long after the pen is lifted. */
+const FADE_BACK_MS = 1000;
+
 /** Floating calculator: a panel on the note that can be dragged anywhere. */
 export const calcPanelMixin = defineMixin({
-    toggleCalculator() {
-        if (this.calcPanelEl) { this.closeCalculator(); return; }
+    /**
+     * `mode`: 'mini' opens (or switches to) the mini calculator, 'basic' the basic one (not scientific), 'full' the full
+     * one as it was last; none = toggle as it was. An open calculator in the asked mode closes. `at`: a point on the
+     * screen to open it at (the radial menu's center – kept inside the view).
+     */
+    toggleCalculator(mode?: 'mini' | 'basic' | 'full', at?: { x: number; y: number }) {
         const st = this.plugin.calcState;
+        if (this.calcPanelEl) {
+            const isMini = st.tab === 'mini';
+            if (!mode || (mode === 'mini') === isMini) { this.closeCalculator(); return; }
+            this.closeCalculator();
+        }
+        if (mode === 'mini') { if (st.tab !== 'mini') st.lastFullTab = st.tab === 'sci' ? 'sci' : 'basic'; st.tab = 'mini'; }
+        else if (mode === 'basic') { st.tab = 'basic'; st.lastFullTab = 'basic'; }
+        else if (mode === 'full' && st.tab === 'mini') st.tab = st.lastFullTab ?? 'basic';
+        const mini = st.tab === 'mini';
         const host = this.contentEl;
         const panel = host.createDiv({ cls: 'hw-calc-float' });
+        panel.toggleClass('is-mini', mini);
         this.calcPanelEl = panel;
         panel.addEventListener('pointerdown', (e) => e.stopPropagation());
         panel.addEventListener('wheel', (e) => e.stopPropagation());
 
         const head = panel.createDiv({ cls: 'hw-calc-float-head' });
-        head.createSpan({ text: 'Calculator', cls: 'hw-calc-float-title' });
+        if (!mini) head.createSpan({ text: 'Calculator', cls: 'hw-calc-float-title' });
+        // switch between the mini and the full calculator (same history, same place)
+        const sw = head.createEl('button', { cls: 'hw-calc-float-switch' });
+        setIcon(sw, mini ? 'maximize-2' : 'minimize-2');
+        sw.setAttribute('aria-label', mini ? 'Full calculator' : 'Mini calculator (+ − × ÷ √)');
+        sw.setAttribute('title', sw.getAttribute('aria-label') ?? '');
+        sw.addEventListener('pointerdown', (e) => e.stopPropagation());
+        sw.onclick = () => this.toggleCalculator(mini ? 'full' : 'mini');
         const close = head.createEl('button', { text: '×', cls: 'hw-calc-float-close' });
         close.setAttribute('aria-label', 'Close calculator');
         close.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -38,7 +63,10 @@ export const calcPanelMixin = defineMixin({
             panel.style.top = py + 'px';
             st.pos = { x: px, y: py };
         };
-        if (st.pos) place(st.pos.x, st.pos.y);
+        if (at) {
+            const hr = host.getBoundingClientRect();
+            place(at.x - hr.left - panel.offsetWidth / 2, at.y - hr.top - Math.min(panel.offsetHeight / 2, 60));
+        } else if (st.pos) place(st.pos.x, st.pos.y);
         else place(host.clientWidth - panel.offsetWidth - 16, 60);
         lastW = panel.offsetWidth;
 
@@ -60,10 +88,40 @@ export const calcPanelMixin = defineMixin({
         head.addEventListener('pointerup', end);
         head.addEventListener('pointercancel', end);
         if (!coarse) core.focus();
+        if (mini) this.bindCalcFade(panel);
         this.updateCalcButton();
     },
 
+    /** Mini calculator: faded while writing on the page, back when the pen is lifted or comes over it. */
+    bindCalcFade(panel: HTMLElement) {
+        const area = this.scrollArea;
+        if (!area) return;
+        let timer: number | null = null;
+        const down = (e: PointerEvent) => {
+            if (panel.contains(e.target as Node)) return;
+            if (timer !== null) { window.clearTimeout(timer); timer = null; }
+            panel.addClass('is-faded');
+        };
+        const up = () => {
+            if (timer !== null) window.clearTimeout(timer);
+            timer = window.setTimeout(() => { timer = null; panel.removeClass('is-faded'); }, FADE_BACK_MS);
+        };
+        const over = () => { if (timer !== null) { window.clearTimeout(timer); timer = null; } panel.removeClass('is-faded'); };
+        area.addEventListener('pointerdown', down, true);
+        window.addEventListener('pointerup', up, true);
+        window.addEventListener('pointercancel', up, true);
+        panel.addEventListener('pointerenter', over);
+        this.calcFadeOff = () => {
+            if (timer !== null) window.clearTimeout(timer);
+            area.removeEventListener('pointerdown', down, true);
+            window.removeEventListener('pointerup', up, true);
+            window.removeEventListener('pointercancel', up, true);
+        };
+    },
+
     closeCalculator() {
+        this.calcFadeOff?.();
+        this.calcFadeOff = null;
         if (this.calcPanelEl) { this.calcPanelEl.remove(); this.calcPanelEl = null; }
         this.updateCalcButton();
     },

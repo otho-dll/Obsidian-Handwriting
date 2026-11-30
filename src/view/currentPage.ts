@@ -1,9 +1,11 @@
 import { defineMixin } from './mixin';
+import { setSvg } from '../svg';
+import { ICON_PAGES } from '../icons';
 
 /**
  * Current page: which page is in the middle of the view. It is marked by an accent frame (the other pages are
- * slightly dimmed), highlighted in the pages panel, and shown by a small "12 / 40" indicator beside the page
- * (outside it, so it never covers the writing). Tapping the indicator opens the pages panel.
+ * slightly dimmed), highlighted in the pages panel, and shown by a small "12 / 40" button beside the page
+ * (outside it, so it never covers the writing; also "1 / 1" for a single page). Tapping it opens the pages panel.
  * When there is no room beside the page (zoomed in), the indicator sits at the edge of the view and appears
  * only for a moment after scrolling.
  */
@@ -18,12 +20,16 @@ export const currentPageMixin = defineMixin({
         if (this.pageNumEl) { this.pageNumEl.remove(); this.pageNumEl = null; }
         if (this.scrollArea) {
             const el = this.scrollArea.createEl('button', { cls: 'hw-page-num' });
-            el.setAttribute('aria-label', 'Pages');
+            el.setAttribute('aria-label', 'Pages panel');
+            el.setAttribute('title', 'Pages panel');
+            setSvg(el.createSpan({ cls: 'hw-page-num-icon' }), ICON_PAGES);
+            el.createSpan({ cls: 'hw-page-num-text' });
             el.addEventListener('pointerdown', (e) => e.stopPropagation());   // not a scroll / drawing gesture
             el.onclick = (e) => { e.stopPropagation(); this.togglePagesPanel('pages'); };
             this.pageNumEl = el;
             this.pageNumW = 0;
         }
+        this.buildPagesHandle();
         this.updateCurrentPage();
         this.refreshPagesPanel();
     },
@@ -76,12 +82,13 @@ export const currentPageMixin = defineMixin({
         const view = this.pageViews[i];
         const n = this.noteData.pages.length;
         if (!el || !area) return;
-        if (n < 2 || !view) { el.hide(); return; }
+        if (n < 1 || !view) { el.hide(); return; }
         el.show();
         const text = `${i + 1} / ${n}`;
-        if (el.textContent !== text) { el.setText(text); this.pageNumW = 0; }
+        const label = el.querySelector('.hw-page-num-text') ?? el;
+        if (label.textContent !== text) { label.textContent = text; this.pageNumW = 0; }
         if (!this.pageNumW) this.pageNumW = el.offsetWidth || 56;
-        const w = this.pageNumW, h = 26;
+        const w = this.pageNumW, h = 28;
         const z = this.currentZoom;
         const vw = area.clientWidth, vh = area.clientHeight;
         const left = this.pagePositionX + this.pageLeft(i) * z;

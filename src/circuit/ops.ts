@@ -64,7 +64,7 @@ export function insertElement(c: Circuit, eid: string, k: number, type: ElType, 
     if (DIRECTIONAL.includes(type)) { const d0 = arrowDir(c, e, el); if (d0 === 'down' || d0 === 'left') el.flip = true; }
     return el;
 }
-/** Index for inserting at point p on a branch: number of elements whose centre lies before p's projection. */
+/** Index for inserting at point p on a branch: number of elements whose center lies before p's projection. */
 export function insertIndexAt(c: Circuit, e: CircuitEdge, p: Vec): number {
     const g = edgeGeom(c, e), q = projOnto(p, g);
     return g.items.filter(it => it.s < q.s).length;
@@ -383,7 +383,7 @@ export function moveElement(c: Circuit, elId: string, toEdge: string, p: Vec) {
     const el = f.edge.els.splice(f.idx, 1)[0];
     te.els.splice(insertIndexAt(c, te, p), 0, el);
 }
-/** Swaps an element with its neighbour (dir -1 / +1). */
+/** Swaps an element with its neighbor (dir -1 / +1). */
 export function shiftElement(c: Circuit, elId: string, dir: -1 | 1): boolean {
     const f = findEl(c, elId); if (!f) return false;
     const j = f.idx + dir, arr = f.edge.els; if (j < 0 || j >= arr.length) return false;

@@ -52,8 +52,8 @@ export const historyMixin = defineMixin({
         for (const s of strokes) this.bboxCache.delete(s);
     },
 
-    // Rotation around point (cx, cy). Rectangles, ellipses and triangles rotate around their own centre (the rot field)
-    // and their centre moves along a circle; lines and freehand strokes rotate their points.
+    // Rotation around point (cx, cy). Rectangles, ellipses and triangles rotate around their own center (the rot field)
+    // and their center moves along a circle; lines and freehand strokes rotate their points.
     rotateItems(strokes: Stroke[], images: ImageItem[], cx: number, cy: number, a: number) {
         for (const s of strokes) {
             if (s.shape === 'rect' || s.shape === 'ellipse' || s.shape === 'triangle') {
@@ -81,7 +81,7 @@ export const historyMixin = defineMixin({
         for (const s of strokes) this.bboxCache.delete(s);
     },
 
-    /** Sets the attributes (colour, width, group, lock) from the state before / after the change. */
+    /** Sets the attributes (color, width, group, lock) from the state before / after the change. */
     applyAttrChanges(changes: AttrChange[], which: 'before' | 'after') {
         for (const c of changes) {
             const state = c[which];

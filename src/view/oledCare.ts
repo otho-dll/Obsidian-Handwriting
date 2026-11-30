@@ -1,7 +1,7 @@
 import { defineMixin } from './mixin';
 
 /**
- * OLED screen protection (Settings → OLED care). Four independent options:
+ * OLED screen protection (Settings → Display and OLED). Four independent options:
  * 1. Dark paper – pages shown in a dark version (dark background, light ink). Screen only:
  *    the file, thumbnails in dialogs and PDF export are unchanged.
  * 2. Dimming the toolbar and page number while writing – they come back when the cursor / pen gets close.
@@ -9,7 +9,7 @@ import { defineMixin } from './mixin';
  * 4. Dim when idle – after the chosen time without activity the view fades almost to black.
  */
 
-/** Colour after the CSS filter invert(1) hue-rotate(180deg) – the same one we use for ink (the hue stays). */
+/** Color after the CSS filter invert(1) hue-rotate(180deg) – the same one we use for ink (the hue stays). */
 export function darkPaperColor(hex: string): string {
     const r = 255 - parseInt(hex.slice(1, 3), 16), g = 255 - parseInt(hex.slice(3, 5), 16), b = 255 - parseInt(hex.slice(5, 7), 16);
     // hue-rotate(180deg): matrix from the Filter Effects specification (cos = -1, sin = 0)
@@ -32,7 +32,7 @@ const DIM_UI_AFTER_MS = 1500;      // the toolbar fades after 1.5 s of writing
 const UI_WAKE_DISTANCE = 70;       // px from the toolbar at which they come back
 
 export const oledCareMixin = defineMixin({
-    /** Paper colour to display (dark when dark paper is on). */
+    /** Paper color to display (dark when dark paper is on). */
     displayPaper(paper: string): string {
         return this.plugin.settings.oledDarkPaper && isLightPaper(paper) ? darkPaperColor(paper) : paper;
     },

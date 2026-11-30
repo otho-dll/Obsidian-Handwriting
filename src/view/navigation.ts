@@ -1,4 +1,5 @@
 import { defineMixin } from './mixin';
+import { keyCombo } from '../keys';
 import { INERTIA_TAU_MS } from '../constants';
 
 /** Scrolling, zooming, finger gestures, mouse wheel and inertia. */
@@ -12,7 +13,7 @@ export const navigationMixin = defineMixin({
         }, 150);
     },
 
-    // Page (or the pair of pages in the two-page view) across the full view width (centred), keeping the page you're looking at.
+    // Page (or the pair of pages in the two-page view) across the full view width (centered), keeping the page you're looking at.
     fitToWidth() {
         if (!this.scrollArea) return;
         this.stopInertia();
@@ -26,13 +27,13 @@ export const navigationMixin = defineMixin({
         const top = this.pageTop(idx);
         this.currentZoom = z;
         this.pagePositionY = -(top - 10) * z + this.topInset;
-        this.pagePositionX = (vw - this.wrapperW() * z) / 2;   // pages are centred in the column
+        this.pagePositionX = (vw - this.wrapperW() * z) / 2;   // pages are centered in the column
         this.activePageIndex = idx;
         this.applyManualZoom();
         this.scheduleRedrawAfterZoom();
     },
 
-    /** Changes the zoom so the centre of the view stays at the same place in the note. */
+    /** Changes the zoom so the center of the view stays at the same place in the note. */
     zoomKeepingCenter(z: number) {
         if (!this.scrollArea) return;
         this.stopInertia();
@@ -101,6 +102,23 @@ export const navigationMixin = defineMixin({
         };
         this.syncPanCursor = syncCursor;
 
+        // the radial menu key (Settings → Mouse and keyboard): opens the ring at the mouse pointer. It works without
+        // clicking the note first: listened for on the window; the note under the pointer takes it, else the active one.
+        const win = this.contentEl.ownerDocument.defaultView ?? window;
+        this.registerDomEvent(target, 'pointerenter', () => { this.contentEl.addClass('hw-pointer-in'); });
+        this.registerDomEvent(target, 'pointerleave', () => { this.contentEl.removeClass('hw-pointer-in'); });
+        this.registerDomEvent(win, 'keydown', (e: KeyboardEvent) => {
+            const rk = this.plugin.settings.radialKey;
+            if (!rk || e.repeat || e.isComposing || typing(e) || keyCombo(e) !== rk) return;
+            if (!this.contentEl.isConnected || this.contentEl.offsetParent === null) return;   // a tab in the background
+            const doc = this.contentEl.ownerDocument;
+            if (doc.querySelector('.modal-container')) return;   // a dialog / the settings are open
+            const over = this.contentEl.hasClass('hw-pointer-in');
+            if (!over && (doc.querySelector('.hw-pointer-in') || this.app.workspace.getMostRecentLeaf() !== this.leaf)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.openRadialAtPointer();
+        }, { capture: true });
         this.registerDomEvent(this.contentEl, 'keydown', (e: KeyboardEvent) => {
             const key = this.plugin.settings.panKey;
             if (!key || e.code !== key || typing(e) || e.ctrlKey || e.metaKey) return;
@@ -321,12 +339,6 @@ export const navigationMixin = defineMixin({
         if (performance.now() - this.lastPenAt < st.palmPenTimeout) return true;
         if (!second && st.palmContactSize > 0 && Math.max(e.width || 0, e.height || 0) > st.palmContactSize) return true;
         return false;
-    },
-
-    getDistance(p1: PointerEvent, p2: PointerEvent) {
-        const dx = p1.clientX - p2.clientX;
-        const dy = p1.clientY - p2.clientY;
-        return Math.sqrt(dx * dx + dy * dy);
     },
 });
 export type NavigationMethods = typeof navigationMixin;

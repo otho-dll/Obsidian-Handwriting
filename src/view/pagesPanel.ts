@@ -4,6 +4,7 @@ import { PageData } from '../types';
 import { PAGE_TEMPLATES, PAPER_COLORS, PageTemplate } from '../templates';
 import { PAGE_FORMATS, PageFormat, applyFormat, formatOf, newPage, pageHeight, pageWidth } from '../pageFormat';
 import { appendSvg } from '../svg';
+import { deepClone } from '../utils';
 
 /**
  * Pages panel (like Nebo / GoodNotes): overlays the note at the side chosen in the settings
@@ -46,6 +47,8 @@ class MoveToModal extends Modal {
 
 export const pagesPanelMixin = defineMixin({
     togglePagesPanel(tab: 'pages' | 'contents' = 'pages') {
+        // the tap on a button that toggles the panel has just closed it as a tap outside – don't open it again
+        if (!this.pagesPanelEl && Date.now() - this.ppOutsideClosedAt < 400) return;
         if (this.pagesPanelEl && this.ppTab === tab) this.closePagesPanel();
         else this.openPagesPanel(tab);
     },
@@ -121,8 +124,24 @@ export const pagesPanelMixin = defineMixin({
             else if (this.ppSelecting) this.setPanelSelecting(false);
             else this.closePagesPanel();
         };
-        this.contentEl.ownerDocument.addEventListener('keydown', onKey);
-        this.ppCleanup = () => this.contentEl.ownerDocument.removeEventListener('keydown', onKey);
+        // A tap anywhere outside the panel closes it. A tap on the page only closes it (it doesn't draw or select).
+        const doc = this.contentEl.ownerDocument;
+        const outside = (e: PointerEvent) => {
+            const t = e.target as HTMLElement | null;
+            if (!t || !this.pagesPanelEl || this.pagesPanelEl.contains(t) || this.ppDrag) return;
+            // an open Page style popover closes first (its own handler), then the panel with the next tap
+            if (this.ppStylePop || t.closest('.hw-pp-handle, .menu, .modal-container')) return;
+            if (this.scrollArea?.contains(t)) { e.preventDefault(); e.stopPropagation(); }
+            this.ppOutsideClosedAt = Date.now();
+            this.closePagesPanel();
+        };
+        const armOutside = window.setTimeout(() => doc.addEventListener('pointerdown', outside, true), 0);
+        doc.addEventListener('keydown', onKey);
+        this.ppCleanup = () => {
+            window.clearTimeout(armOutside);
+            doc.removeEventListener('keydown', onKey);
+            doc.removeEventListener('pointerdown', outside, true);
+        };
 
         this.renderPanelChrome();
         this.buildPanelList();
@@ -605,7 +624,7 @@ export const pagesPanelMixin = defineMixin({
         if (!this.canEdit() || indices.length === 0 || this.endlessBlocksPages()) return;
         const pages = [...this.noteData.pages];
         const sorted = [...indices].sort((a, b) => a - b);
-        const copies = sorted.map(i => JSON.parse(JSON.stringify(pages[i])) as PageData);
+        const copies = sorted.map(i => deepClone(pages[i]));
         copies.forEach(c => { delete c.title; delete c.pair; for (const im of c.images ?? []) im.id = `${im.id}-${Math.random().toString(36).slice(2, 7)}`; });
         const at = sorted[sorted.length - 1] + 1;
         pages.splice(at, 0, ...copies);
@@ -683,6 +702,18 @@ export const pagesPanelMixin = defineMixin({
         close.setAttribute('aria-label', 'Close');
         setIcon(close, 'x');
         close.onclick = () => this.closePageStylePop();
+
+        // The whole note light or dark: paper and black ↔ white ink of every page (noteTheme.ts).
+        pop.createDiv({ cls: 'hw-pp-style-label', text: 'Note' });
+        const themeSeg = pop.createDiv({ cls: 'hw-pp-seg hw-pp-theme' });
+        const themeBtns = ([[false, 'Light', 'sun'], [true, 'Dark', 'moon']] as const).map(([dark, t, icon]) => {
+            const b = themeSeg.createEl('button');
+            setIcon(b.createSpan({ cls: 'hw-pp-theme-icon' }), icon);
+            b.createSpan({ text: t });
+            b.setAttribute('title', dark ? 'Dark note: black pages, white pen (also in PDF exports)' : 'Light note: white pages, black pen');
+            b.onclick = () => { this.setNoteDark(dark); refresh(); };
+            return [dark, b] as const;
+        });
 
         // Which pages: selected / this page, all pages, another page (with a page picker).
         const scopeSeg = pop.createDiv({ cls: 'hw-pp-seg hw-pp-scope' });
@@ -766,6 +797,8 @@ export const pagesPanelMixin = defineMixin({
             const n = this.noteData.pages.length;
             if (n === 0) { this.closePageStylePop(); return; }
             other = Math.min(other, n - 1);
+            const darkNote = this.isDarkNote();
+            themeBtns.forEach(([dark, b]) => { b.toggleClass('active', dark === darkNote); b.disabled = !this.canEdit(); });
             scopeBtns.forEach(([k, b]) => b.toggleClass('active', scope === k));
             scopeSeg.toggleClass('hw-hidden', n === 1);
             picker.toggleClass('hw-hidden', scope !== 'other');

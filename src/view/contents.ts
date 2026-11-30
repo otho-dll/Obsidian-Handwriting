@@ -2,8 +2,8 @@ import { defineMixin } from './mixin';
 import { PageTitleModal, GoToPageModal } from '../contentsModals';
 
 /**
- * Table of contents: pages may have titles (the page `title` field). Titles are shown in the "Contents" panel,
- * in the pages panel (sections) and as bookmarks in PDF export.
+ * Page titles (the page `title` field): shown in the pages panel (sections and the Contents tab), found by
+ * "Go to page…" and written as bookmarks in PDF export.
  */
 export const contentsMixin = defineMixin({
     /** Dialog for setting / changing a page title. */
@@ -35,11 +35,6 @@ export const contentsMixin = defineMixin({
     openGoToPage() {
         const entries = this.noteData.pages.map((p, index) => ({ index, title: p.title ?? '' }));
         new GoToPageModal(this.app, entries, (i) => this.scrollToPage(i)).open();
-    },
-
-    /** Contents = a view of the pages panel (titled pages). */
-    toggleContentsPanel(_anchor?: HTMLElement) {
-        this.togglePagesPanel('contents');
     },
 
     closeContentsPanel() {

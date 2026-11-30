@@ -115,7 +115,7 @@ export const thumbsMixin = defineMixin({
     paintThumb(c: HTMLCanvasElement, page: PageData, paper: string, sources: (CanvasImageSource | null)[], bg?: CanvasImageSource | null, tpl?: PageTemplate) {
         const ctx = c.getContext('2d');
         if (!ctx) return;
-        // Page fitted into the canvas (a landscape page in a portrait preview is centred);
+        // Page fitted into the canvas (a landscape page in a portrait preview is centered);
         // an endless page fills the width (its beginning is shown).
         const PW = pageWidth(page), PH = pageHeight(page);
         const k = page.endless ? c.width / PW : Math.min(c.width / PW, c.height / PH);

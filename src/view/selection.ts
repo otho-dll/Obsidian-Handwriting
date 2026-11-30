@@ -27,11 +27,11 @@ export const selectionMixin = defineMixin({
         }
         if (this.selMenuBtn) this.selMenuBtn.toggle(!!this.selection);
         if (this.splitBtn) this.splitBtn.toggle(!!this.selection && this.selection.strokes.length > 0 && !this.readOnly);
-        // With strokes selected the toolbar shows their colour and thickness (changes apply to the selection).
+        // With strokes selected the toolbar shows their color and thickness (changes apply to the selection).
         if (this.currentTool === 'lasso' && this.refreshToolbarUI) this.refreshToolbarUI();
     },
 
-    // Which page the selection centre is on (selection coordinates are relative to page `from`).
+    // Which page the selection center is on (selection coordinates are relative to page `from`).
     dropTargetPage(from: number): number {
         const b = this.getSelectionBounds();
         const fromView = this.pageViews[from];
@@ -176,7 +176,7 @@ export const selectionMixin = defineMixin({
         this.redrawPage(sel.page);
     },
 
-    // Rotating the selection by a multiple of 90° around its centre (from the context menu).
+    // Rotating the selection by a multiple of 90° around its center (from the context menu).
     rotateSelectionBy(angle: number) {
         const sel = this.selection;
         const b = this.getSelectionBounds();

@@ -6,12 +6,12 @@ import { defineMixin } from './mixin';
  * Rules:
  * 1. One finger – scrolling (with inertia); holding it still – page menu.
  * 2. Two fingers – zoom together with panning. The gesture is always computed relative to the state at the moment
- *    both fingers touched (no summing of small steps – nothing drifts): the note point under the centre of the
+ *    both fingers touched (no summing of small steps – nothing drifts): the note point under the center of the
  *    fingers stays under it, and zoom = start zoom × (distance / start distance).
  * 3. Palm protection:
  *    – three or more contacts at once = a palm: nothing happens until the whole hand is lifted,
  *    – two contacts moving together (a sliding hand) only scroll – zooming needs a clear change of the
- *      distance between the fingers (larger than the movement of their centre),
+ *      distance between the fingers (larger than the movement of their center),
  *    – touches while writing / with the pen at the screen, and very large contacts, are ignored (the
  *      "Palm rejection" setting), and touching the screen with the pen cancels any finger gesture.
  * 4. The "Pinch to zoom" setting turns finger zoom off completely (two fingers then only scroll).
@@ -37,7 +37,7 @@ export const touchMixin = defineMixin({
         // Two-finger gesture – state at the start
         let two: {
             a: number; b: number;
-            mx: number; my: number; d: number;           // centre and distance of the fingers at the start
+            mx: number; my: number; d: number;           // center and distance of the fingers at the start
             z: number; px: number; py: number;           // zoom and page position at the start
             mode: 'undecided' | 'zoom' | 'pan';
         } | null = null;
@@ -90,12 +90,12 @@ export const touchMixin = defineMixin({
             const m = local((a.x + b.x) / 2, (a.y + b.y) / 2);
             const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
             const spread = Math.abs(d - two.d);                     // change of the distance between the fingers
-            const shift = Math.hypot(m.x - two.mx, m.y - two.my);   // movement of the fingers' centre
+            const shift = Math.hypot(m.x - two.mx, m.y - two.my);   // movement of the fingers' center
             const canZoom = this.plugin.settings.pinchZoom && !penNear();
             if (two.mode === 'undecided') {
                 if (spread >= DECIDE_PX || shift >= DECIDE_PX) {
-                    // Zoom when the fingers clearly spread / pinch (even with one finger still – the centre then
-                    // moves by half of the movement). Sliding hand: the centre moves, the distance stays almost the same.
+                    // Zoom when the fingers clearly spread / pinch (even with one finger still – the center then
+                    // moves by half of the movement). Sliding hand: the center moves, the distance stays almost the same.
                     two.mode = canZoom && spread >= shift * 0.8 ? 'zoom' : 'pan';
                 }
             } else if (two.mode === 'pan' && canZoom && spread >= LATE_ZOOM_PX && spread >= shift) {
@@ -105,7 +105,7 @@ export const touchMixin = defineMixin({
                 this.zoomGesture = true;
                 const z = Math.max(0.4, Math.min(4, two.z * d / two.d));
                 const k = z / two.z;
-                // the note point that was under the fingers' centre stays under it
+                // the note point that was under the fingers' center stays under it
                 this.pagePositionX = m.x - (two.mx - two.px) * k;
                 this.pagePositionY = m.y - (two.my - two.py) * k;
                 this.currentZoom = z;

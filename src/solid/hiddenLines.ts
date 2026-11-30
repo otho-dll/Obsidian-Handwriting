@@ -1,10 +1,20 @@
 import type { Polyline } from '../circuit/font';
-import type { Patch, SolidGeom } from './shapes';
+import { CONTOUR_ID, type Patch, type SolidGeom } from './shapes';
 import type { Projector } from './projection';
 import type { HiddenMode, V3 } from './types';
+import { shadeSolid, type FillArea, type PixelGrid, type ShadeStyle } from './shading';
 
-/** Lines of a solid in screen coordinates (model units, y down). */
-export interface SolidLines { visible: Polyline[]; hidden: Polyline[]; axes: Polyline[] }
+/**
+ * Lines of a solid in screen coordinates (model units, y down). `visibleIds` / `hiddenIds`: the edge each line comes
+ * from (a sharp edge's number, or CONTOUR_ID + n for the outline of curved surface n). `fills`: filled areas (under the
+ * lines). `faceAt`: the face under a screen point (-1 = none) – for painting in the preview.
+ */
+export interface SolidLines {
+    visible: Polyline[]; hidden: Polyline[]; axes: Polyline[];
+    visibleIds: number[]; hiddenIds: number[];
+    fills: FillArea[];
+    faceAt?: (x: number, y: number) => number;
+}
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -85,13 +95,15 @@ export function contours(p: Patch, proj: Projector): V3[][] {
 // ---------------------------------------------------------------- depth buffer
 /**
  * Software depth buffer: for every pixel the nearest triangle. A query takes that triangle's plane at the exact
- * point (not at the pixel centre), so an edge lying on a face never hides itself, even on faces seen at a grazing angle.
+ * point (not at the pixel center), so an edge lying on a face never hides itself, even on faces seen at a grazing angle.
  */
-class DepthBuffer {
-    private idx: Int32Array;
+export class DepthBuffer {
+    readonly idx: Int32Array;
     private zb: Float32Array;
     private planes: Float64Array;   // per triangle: key = A x + B y + C (screen space), then its smallest and largest key
-    private x0: number; private y0: number; private s: number;
+    readonly x0: number; readonly y0: number; readonly s: number;
+    /** The triangles on the screen: x, y of the three corners each. */
+    readonly scr: Float64Array;
     constructor(private proj: Projector, tris: [V3, V3, V3][], readonly res: number) {
         const pts = tris.map(t => t.map(p => proj.project(p)));
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -102,7 +114,15 @@ class DepthBuffer {
         this.idx = new Int32Array(res * res).fill(-1);
         this.zb = new Float32Array(res * res).fill(Infinity);
         this.planes = new Float64Array(tris.length * 5);
-        pts.forEach((t, k) => this.raster(t, k));
+        this.scr = new Float64Array(tris.length * 6);
+        pts.forEach((t, k) => { this.scr.set([t[0].x, t[0].y, t[1].x, t[1].y, t[2].x, t[2].y], 6 * k); this.raster(t, k); });
+    }
+    get grid(): PixelGrid { return { res: this.res, x0: this.x0, y0: this.y0, s: this.s, idx: this.idx, scr: this.scr }; }
+    /** The triangle nearest to the eye at screen point (x, y), or -1. */
+    triAt(x: number, y: number): number {
+        const ix = Math.floor((x - this.x0) * this.s), iy = Math.floor((y - this.y0) * this.s);
+        if (ix < 0 || iy < 0 || ix >= this.res || iy >= this.res) return -1;
+        return this.idx[iy * this.res + ix];
     }
     private raster(t: { x: number; y: number; key: number }[], k: number) {
         const s = this.s, P = t.map(q => ({ x: (q.x - this.x0) * s, y: (q.y - this.y0) * s, z: q.key }));
@@ -155,9 +175,10 @@ class DepthBuffer {
 type Sample = { x: number; y: number; vis: boolean };
 
 /** Splits 3D lines into visible and hidden screen polylines. */
-function classify(lines: V3[][], proj: Projector, zbuf: DepthBuffer, step: number, eps: number, minRun: number) {
-    const visible: Polyline[] = [], hidden: Polyline[] = [];
-    for (const line of lines) {
+function classify(lines: V3[][], ids: number[], proj: Projector, zbuf: DepthBuffer, step: number, eps: number, minRun: number) {
+    const visible: Polyline[] = [], hidden: Polyline[] = [], visibleIds: number[] = [], hiddenIds: number[] = [];
+    for (let li = 0; li < lines.length; li++) {
+        const line = lines[li];
         // fine samples along the line (by screen length)
         const smp: Sample[] = [];
         // Visible when nothing is in front of it at its pixel OR at one of the four next to it: a line really hidden
@@ -177,7 +198,7 @@ function classify(lines: V3[][], proj: Projector, zbuf: DepthBuffer, step: numbe
             for (let k = 1; k <= n; k++) add(lerp3(line[i - 1], line[i], k / n));
         }
         if (smp.length < 2) continue;
-        // runs of the same visibility; runs shorter than minRun join their neighbours (no flicker at corners)
+        // runs of the same visibility; runs shorter than minRun join their neighbors (no flicker at corners)
         type Run = { vis: boolean; a: number; b: number; len: number };
         const runs: Run[] = [];
         for (let i = 0; i < smp.length; i++) {
@@ -191,7 +212,7 @@ function classify(lines: V3[][], proj: Projector, zbuf: DepthBuffer, step: numbe
                 const nb = r > 0 ? runs[r - 1] : runs[r + 1];
                 nb.a = Math.min(nb.a, runs[r].a); nb.b = Math.max(nb.b, runs[r].b); nb.len += runs[r].len;
                 runs.splice(r, 1);
-                // merge neighbours that now have the same visibility
+                // merge neighbors that now have the same visibility
                 for (let q = 1; q < runs.length; q++) if (runs[q].vis === runs[q - 1].vis) { runs[q - 1].b = runs[q].b; runs[q - 1].len += runs[q].len; runs.splice(q, 1); q--; }
                 r--;
             }
@@ -202,9 +223,10 @@ function classify(lines: V3[][], proj: Projector, zbuf: DepthBuffer, step: numbe
             for (let i = r.a; i <= Math.min(smp.length - 1, r.b + 1); i++) pl.push([smp[i].x, smp[i].y]);
             if (pl.length < 2) continue;
             (r.vis ? visible : hidden).push(simplify(pl, step * 0.05));
+            (r.vis ? visibleIds : hiddenIds).push(ids[li]);
         }
     }
-    return { visible, hidden };
+    return { visible, hidden, visibleIds, hiddenIds };
 }
 
 /** Distance from point p to the polyline l. */
@@ -223,9 +245,10 @@ function distToLine(p: [number, number], l: Polyline): number {
  * Drops lines that lie on a line already kept (in a front view the back edges coincide with the front ones; a hidden
  * edge under a visible one is not drawn, as in technical drawing). `keep` grows with the lines that stay.
  */
-function dropCovered(lines: Polyline[], keep: Polyline[], tol: number): Polyline[] {
+function dropCovered(lines: Polyline[], keep: Polyline[], tol: number, ids?: number[], keptIds?: number[]): Polyline[] {
     const out: Polyline[] = [];
-    for (const l of lines) {
+    for (let li = 0; li < lines.length; li++) {
+        const l = lines[li];
         const box = { x0: Math.min(...l.map(p => p[0])) - tol, x1: Math.max(...l.map(p => p[0])) + tol, y0: Math.min(...l.map(p => p[1])) - tol, y1: Math.max(...l.map(p => p[1])) + tol };
         const near = keep.filter(k => k.some(([x, y]) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) || k.length === 2);
         // sample the line (its points and the middles of long segments)
@@ -237,12 +260,13 @@ function dropCovered(lines: Polyline[], keep: Polyline[], tol: number): Polyline
         if (near.length > 0 && pts.every(p => near.some(k => distToLine(p, k) < tol))) continue;
         out.push(l);
         keep.push(l);
+        if (ids && keptIds) keptIds.push(ids[li]);
     }
     return out;
 }
 
 /**
- * Drops points that lie on the straight line between their neighbours (long straight edges keep 2 points). A point
+ * Drops points that lie on the straight line between their neighbors (long straight edges keep 2 points). A point
  * where the line turns back is kept even though it is on that line (a circle seen edge-on goes there and back).
  */
 function simplify(pl: Polyline, tol: number): Polyline {
@@ -268,33 +292,38 @@ export function geomSize(g: SolidGeom): number {
 
 /**
  * The line drawing of a solid in one view: sharp edges and outlines split into visible and hidden parts, and
- * the centre lines. `res`: depth buffer resolution (the preview and the note use ~1024, small icons less).
+ * the center lines. `res`: depth buffer resolution (the preview and the note use ~1024, small icons less).
  */
-export function drawSolid(g: SolidGeom, proj: Projector, opts: { hidden: HiddenMode; axes: boolean; res?: number }): SolidLines {
+export function drawSolid(g: SolidGeom, proj: Projector, opts: { hidden: HiddenMode; axes: boolean; res?: number; shade?: ShadeStyle }): SolidLines {
     const size = geomSize(g);
     const res = opts.res ?? 1024;
     const zbuf = new DepthBuffer(proj, g.tris, res);
-    const lines = [...g.sharp];
-    for (const p of g.smooth) lines.push(...contours(p, proj));
+    const lines = [...g.sharp], ids = g.sharp.map((_, i) => i);
+    g.smooth.forEach((p, i) => { for (const c of contours(p, proj)) { lines.push(c); ids.push(CONTOUR_ID + i); } });
     const step = Math.max(zbuf.pixel * 1.5, size / 400);
-    const cls = classify(lines, proj, zbuf, step, size * 0.01, size * 0.02);
+    const cls = classify(lines, ids, proj, zbuf, step, size * 0.01, size * 0.02);
     const tol = size * 0.002, kept: Polyline[] = [];
-    const visible = dropCovered(cls.visible, kept, tol);
-    const hidden = dropCovered(cls.hidden, kept, tol);
+    const visibleIds: number[] = [], hiddenIds: number[] = [];
+    const visible = dropCovered(cls.visible, kept, tol, cls.visibleIds, visibleIds);
+    const hidden = dropCovered(cls.hidden, kept, tol, cls.hiddenIds, hiddenIds);
     const toScreen = (l: V3[]): Polyline => l.map(p => { const q = proj.project(p); return [q.x, q.y] as [number, number]; });
+    const shade = opts.shade ? shadeSolid(g, proj, zbuf.grid, opts.shade, size) : { fills: [] };
     return {
-        visible,
+        visible, visibleIds,
         hidden: opts.hidden === 'hide' ? [] : hidden,
-        axes: opts.axes ? dropCovered(centreLines(g.axes.map(toScreen), [...visible, ...hidden]), [], tol) : [],
+        hiddenIds: opts.hidden === 'hide' ? [] : hiddenIds,
+        axes: opts.axes ? dropCovered(centerLines(g.axes.map(toScreen), [...visible, ...hidden]), [], tol) : [],
+        fills: shade.fills,
+        faceAt: (x, y) => { const t = zbuf.triAt(x, y); return t < 0 ? -1 : g.triFace[t]; },
     };
 }
 
 /**
- * Centre lines as in technical drawing: a straight axis runs past the outline by the same short length at both ends
- * (wherever its ends were in 3D); an axis seen end-on becomes a centre cross. Curved ones (the centre circle of a
+ * Center lines as in technical drawing: a straight axis runs past the outline by the same short length at both ends
+ * (wherever its ends were in 3D); an axis seen end-on becomes a center cross. Curved ones (the center circle of a
  * torus) stay as they are.
  */
-function centreLines(axes: Polyline[], outline: Polyline[]): Polyline[] {
+function centerLines(axes: Polyline[], outline: Polyline[]): Polyline[] {
     const pts = outline.flat();
     if (pts.length === 0) return axes;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

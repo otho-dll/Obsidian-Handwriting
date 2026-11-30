@@ -118,7 +118,7 @@ export const shapeOpsMixin = defineMixin({
     /**
      * Splits the selected items by the (infinite) line through a and b. Strokes and shape outlines are cut where they
      * cross the line, filled shapes are cut into two filled polygons. Everything on one side becomes one group and
-     * everything on the other side another group – a tap then selects one half, ready to be recoloured.
+     * everything on the other side another group – a tap then selects one half, ready to be recolored.
      */
     splitSelection(a: Point, b: Point): boolean {
         const sel = this.selection;
@@ -248,7 +248,7 @@ export const shapeOpsMixin = defineMixin({
                 for (const p of st.points) { p.x += nx * d; p.y += ny * d; }
             }
         }
-        // Images are not cut: they join the side of their centre (and move with it).
+        // Images are not cut: they join the side of their center (and move with it).
         const imgAttrs: AttrChange[] = sel.images.map(i => {
             const g = side({ x: i.x + i.w / 2, y: i.y + i.h / 2 }) >= 0 ? gA : gB;
             const d = shift(g);

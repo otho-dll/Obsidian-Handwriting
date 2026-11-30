@@ -108,7 +108,7 @@ export class PdfTargetModal extends Modal {
                     // We get the handle right away (user gesture); saving happens after the pages are rendered.
                     const handle = await picker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
                     this.finish({ kind: 'handle', handle });
-                } catch { /* selection cancelled */ }
+                } catch { /* selection canceled */ }
             } else {
                 this.finish({ kind: 'download', name });
             }
