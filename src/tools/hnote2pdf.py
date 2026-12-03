@@ -30,6 +30,7 @@ The .hnote file format (JSON) – in short (full description: src/format.ts, src
         "images":  [ { "path": "@/attachments/abc.png" | "Folder/image.png", "data": "data:image/…",
                        "x": 0, "y": 0, "w": 100, "h": 80, "rot": 0 } ],
         "bgPath": "@/attachments/page1.jpg",     # imported PDF page (background of the whole page)
+        "bgImage": "data:image/jpeg;base64,…",   # the same, embedded in the note file (no file of its own)
         "tpl": "lines", "paper": "#fffbea",       # pattern and color of this page
         "w": 1131, "h": 800, "endless": true,     # v4: page size (missing = A4 portrait 800×1131)
         "title": "Lecture 3",                     # v4: page title (table of contents)
@@ -888,6 +889,29 @@ def load_note(path):
     if path.lower().endswith('.gz') or raw[:2] == b'\x1f\x8b':
         raw = gzip.decompress(raw)
     d = json.loads(raw.decode('utf-8'))
+    # A version from the history keeps images embedded in the note once, in history/blobs/ ("hnote-blob:<name>").
+    blob_dir = os.path.join(os.path.dirname(os.path.abspath(path)), 'blobs')
+
+    def unblob(v):
+        if not (isinstance(v, str) and v.startswith('hnote-blob:')):
+            return v
+        name = v[len('hnote-blob:'):]
+        if not re.fullmatch(r'[0-9a-z-]+', name):
+            return None
+        try:
+            with open(os.path.join(blob_dir, name), 'r', encoding='utf-8') as f:
+                return f.read()
+        except OSError:
+            return None
+    if isinstance(d, dict) and isinstance(d.get('pages'), list):
+        for pg in d['pages']:
+            if not isinstance(pg, dict):
+                continue
+            if 'bgImage' in pg:
+                pg['bgImage'] = unblob(pg['bgImage'])
+            for im in pg.get('images') or []:
+                if isinstance(im, dict) and 'data' in im:
+                    im['data'] = unblob(im['data'])
     if isinstance(d, dict) and 'strokes' in d and 'pages' not in d:   # v1
         d = {'pages': [{'strokes': d['strokes']}]}
     if not isinstance(d, dict) or not isinstance(d.get('pages'), list) or not d['pages']:

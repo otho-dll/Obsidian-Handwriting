@@ -236,10 +236,24 @@ export const radialMenuMixin = defineMixin({
             return { ...e, active, run };
         });
         // the inner ring: the user's own colors (Settings → Controls → Pen button and radial menu), not the toolbar palette
-        const pen = this.penColor.toLowerCase();
-        const inner = radialColorList(st.radialColors).map(c => this.noteInk(c)).map(c => ({
-            label: `Pen color ${c}`, color: c, active: cur === 'pen' && c.toLowerCase() === pen,
-            run: () => { this.penColor = c; this.noteRecentPenColor(c); this.persistMemory(); this.setTool?.('pen'); },
+        // A color goes to the current tool when it has one (pen, highlighter, shapes); otherwise to the pen.
+        const colorTool: 'pen' | 'highlighter' | 'shape' = cur === 'highlighter' || cur === 'shape' ? cur : 'pen';
+        const fillTarget = colorTool === 'shape' && this.shapeColorTarget === 'fill' && this.shapeFill !== 'none';
+        const curColor = (colorTool === 'highlighter' ? this.highlighterColor
+            : colorTool === 'shape' ? (fillTarget ? (this.shapeFillColor || this.shapeColor) : this.shapeColor) : this.penColor).toLowerCase();
+        const toolName = colorTool === 'highlighter' ? 'Highlighter' : colorTool === 'shape' ? (fillTarget ? 'Shape fill' : 'Shape') : 'Pen';
+        // the highlighter has its own colors (Settings → radial menu); pen colors follow the note (white pen in a dark one)
+        const ringColors = colorTool === 'highlighter' ? radialColorList(st.radialHighlighterColors) : radialColorList(st.radialColors).map(c => this.noteInk(c));
+        const inner = ringColors.map(c => ({
+            label: `${toolName} color ${c}`, color: c, active: cur === colorTool && c.toLowerCase() === curColor,
+            run: () => {
+                if (colorTool === 'highlighter') this.highlighterColor = c;
+                else if (colorTool === 'shape') { if (fillTarget) this.shapeFillColor = c; else this.shapeColor = c; }
+                else { this.penColor = c; this.noteRecentPenColor(c); }
+                this.persistMemory();
+                if (cur !== colorTool) this.setTool?.(colorTool);
+                this.refreshToolbarUI?.();
+            },
         }));
         const items: RadialItem[] = [
             ...outer.map((it, i) => ({ ...it, ring: 'out' as const, a: angleOf(i, outer.length) })),

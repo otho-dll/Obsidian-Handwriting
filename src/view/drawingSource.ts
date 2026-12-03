@@ -1,7 +1,7 @@
 import type { Stroke, StrokeSource } from '../types';
 
 /**
- * Inserted drawings (3D solids, circuits) that can be edited later. Every stroke of such a drawing carries the
+ * Inserted drawings (3D solids, circuits, function plots as ink) that can be edited later. Every stroke of such a drawing carries the
  * drawing's id (`sid`); its first stroke also carries what it was drawn from (`src`) with the number of strokes and
  * points it had. Edit is offered only while the drawing is whole: the eraser cuts strokes (pieces keep `sid`), which
  * changes these numbers. Moving, scaling, rotating, recoloring, grouping or writing over it does not.
@@ -43,7 +43,11 @@ export function markDrawing(strokes: Stroke[], src: StrokeSource): void {
 function usableSource(s: Stroke): StrokeSource | null {
     const src = s.src;
     if (!src || typeof src !== 'object' || typeof src.id !== 'string' || typeof src.n !== 'number' || typeof src.pts !== 'number') return null;
-    if (src.type === 'solid' ? !src.spec || typeof src.spec !== 'object' : src.type === 'circuit' ? !src.circuit || typeof src.circuit !== 'object' : true) return null;
+    const ok = src.type === 'solid' ? !!src.spec && typeof src.spec === 'object'
+        : src.type === 'circuit' ? !!src.circuit && typeof src.circuit === 'object'
+        : src.type === 'plot' ? !!src.spec && typeof src.spec === 'object' && src.spec.kind === '2d' && Array.isArray(src.spec.curves)
+        : false;
+    if (!ok) return null;
     return src;
 }
 

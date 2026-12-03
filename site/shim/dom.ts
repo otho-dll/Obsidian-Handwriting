@@ -45,10 +45,12 @@ function applyInfo(el: HTMLElement, o: DomElementInfo | string | undefined) {
 
 /** The page's document (the demo has one window; this is what Obsidian calls activeDocument). */
 const pageDocument = window.document;
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
 function createElIn(parent: Node | null, tag: string, o?: DomElementInfo | string, cb?: ElCallback): HTMLElement {
     const doc = parent?.ownerDocument ?? pageDocument;
-    const el = doc.createElement(tag);
+    // this IS the demo's createEl (Obsidian's helper does not exist here): an HTML element made directly
+    const el = doc.createElementNS(HTML_NS, tag);
     applyInfo(el, o);
     const info = typeof o === 'object' ? o : undefined;
     const target = info?.parent ?? parent;
@@ -117,7 +119,7 @@ export function installDomHelpers() {
     window.createEl = ((tag: string, o?: DomElementInfo | string, cb?: ElCallback) => createElIn(null, tag, o, cb)) as unknown as typeof window.createEl;
     window.createDiv = ((o?: DomElementInfo | string, cb?: ElCallback) => createElIn(null, 'div', o, cb)) as unknown as typeof window.createDiv;
     window.createSpan = (o?: DomElementInfo | string, cb?: ElCallback) => createElIn(null, 'span', o, cb);
-    window.createFragment = (cb?: (f: DocumentFragment) => void) => { const f = pageDocument.createDocumentFragment(); cb?.(f); return f; };
+    window.createFragment = (cb?: (f: DocumentFragment) => void) => { const f = new DocumentFragment(); cb?.(f); return f; };
     window.activeDocument = pageDocument;
     window.activeWindow = window;
 }

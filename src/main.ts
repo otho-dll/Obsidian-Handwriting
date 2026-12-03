@@ -23,6 +23,7 @@ import { imagesMixin, ImagesMethods } from './view/images';
 import { canvasWindowMixin, CanvasWindowMethods } from './view/canvasWindow';
 import { imageInsertMixin, ImageInsertMethods } from './view/imageInsert';
 import { circuitInsertMixin, CircuitInsertMethods } from './view/circuitInsert';
+import { plotInsertMixin, PlotInsertMethods } from './view/plotInsert';
 import type { CircuitSession } from './circuit/circuitModal';
 import { solidInsertMixin, SolidInsertMethods } from './view/solidInsert';
 import { pagesHandleMixin, PagesHandleMethods } from './view/pagesHandle';
@@ -75,6 +76,8 @@ export default class HandwritingPlugin extends Plugin {
     /** Circuit editor state for this Obsidian session (kept when the dialog is closed). */
     circuitSession: CircuitSession | null = null;
     solidSession: SolidSession | null = null;
+    /** Colors of the last function plot inserted as ink (this Obsidian session); `dark`: it was for a dark note. */
+    plotLook: { axisColor: string; gridColor: string; dark: boolean } | null = null;
     /** Copied whole page ("Copy page" / "Paste page" in the page menu) – also between notes. */
     pageClip: { page: PageData; from?: string } | null = null;
     openCalculator() { new CalculatorModal(this.app, this.calcState).open(); }
@@ -207,6 +210,16 @@ export default class HandwritingPlugin extends Plugin {
                 const v = this.app.workspace.getActiveViewOfType(HandwritingView);
                 if (!v) return false;
                 if (!checking) void v.moveAttachmentsToHidden();
+                return true;
+            },
+        });
+        this.addCommand({
+            id: 'embed-attachments-in-note',
+            name: 'Embed images of the current note into the note file',
+            checkCallback: (checking: boolean) => {
+                const v = this.app.workspace.getActiveViewOfType(HandwritingView);
+                if (!v) return false;
+                if (!checking) void v.embedAttachments();
                 return true;
             },
         });
@@ -360,13 +373,17 @@ export default class HandwritingPlugin extends Plugin {
             const n = typeof rc === 'number' && Number.isFinite(rc) ? Math.max(0, Math.min(4, Math.round(rc))) : 3;
             st.radialColors = [...strings(st.penPalette).filter(hex), ...DEFAULT_SETTINGS.radialColors].filter((c, i, a) => a.indexOf(c) === i).slice(0, n);
         }
+        // 3.23: the highlighter has its own radial colors – at first the ones of its palette (toolbar / dock)
+        const rh = st.radialHighlighterColors;
+        if (typeof st.plotAsInk !== 'boolean') st.plotAsInk = true;
+        st.radialHighlighterColors = Array.isArray(rh) ? rh.filter(hex).slice(0, 4) : strings(st.highlighterPalette).filter(hex).slice(0, 4);
         if (!oneOf(st.radialSize, ['compact', 'normal', 'large'])) st.radialSize = 'compact';
         st.solidColors = (Array.isArray(st.solidColors) ? (st.solidColors as unknown[]).filter(hex).map(c => c.toLowerCase()) : []).filter((c, i, a) => a.indexOf(c) === i).slice(-8);
         // 3.22: Contents is a tab of the pages panel – no toolbar / radial menu button of its own any more
         st.radialItems = strings(st.radialItems).filter(id => id !== 'contents');
         if (typeof st.pagesPanelHandle !== 'boolean') st.pagesPanelHandle = true;
         if (!oneOf(st.penHoldTool, ['pen', 'lasso', 'eraser', 'highlighter'])) st.penHoldTool = 'eraser';
-        if (typeof st.fingerTapUndo !== 'boolean') st.fingerTapUndo = false;
+        delete st.fingerTapUndo;   // 3.23: "tap with two fingers to undo" was removed
         delete st.haptics;   // vibration was tried in development and removed
         delete st.menuStyle;   // 3.22: the "Insert button and panels" menu style was removed (only the classic ⋯ menu)
         if (!oneOf(st.highlighterErase, ['off', 'whole', 'partial'])) st.highlighterErase = 'partial';
@@ -429,7 +446,7 @@ export default class HandwritingPlugin extends Plugin {
         if (typeof st.lowLatencyInk !== 'boolean') st.lowLatencyInk = true;
         if (typeof st.perfOverlay !== 'boolean') st.perfOverlay = false;
         if (!oneOf(st.shapeErase, ['off', 'whole', 'partial'])) st.shapeErase = 'partial';
-        if (st.attachmentLocation !== 'hidden' && st.attachmentLocation !== 'vault') st.attachmentLocation = 'hidden';
+        if (!oneOf(st.attachmentLocation, ['hidden', 'vault', 'embedded'])) st.attachmentLocation = 'hidden';
         if (typeof st.historyEnabled !== 'boolean') st.historyEnabled = true;
         if (!oneOf(st.historyInterval, [5, 10, 15, 30, 60])) st.historyInterval = 10;
         if (!oneOf(st.historyKeepDays, [7, 30, 90, 365])) st.historyKeepDays = 30;
@@ -1590,5 +1607,5 @@ export class HandwritingView extends TextFileView {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- the view's mixin methods (src/view/*.ts), added to the class right below
-export interface HandwritingView extends HistoryMethods, GeometryMethods, ImagesMethods, CanvasWindowMethods, ImageInsertMethods, PageToolsMethods, ThumbsMethods, CurrentPageMethods, PagesPanelMethods, ToolbarMethods, PdfIOMethods, StrokeDrawMethods, CalcPanelMethods, ClipboardMethods, MenusMethods, SelectionEditMethods, ShapeOpsMethods, VersionsMethods, PositionMethods, AssetsMethods, SelectionMethods, ContextMenuMethods, CircuitInsertMethods, NavigationMethods, InputMethods, PageSizeMethods, ContentsMethods, OledCareMethods, ZoomPanelMethods, TouchMethods, PrintMethods, InkLayerMethods, PerfOverlayMethods, RadialMenuMethods, SolidInsertMethods, PagesHandleMethods {}
-Object.assign(HandwritingView.prototype, historyMixin, geometryMixin, imagesMixin, canvasWindowMixin, imageInsertMixin, pageToolsMixin, thumbsMixin, currentPageMixin, pagesPanelMixin, toolbarMixin, pdfIOMixin, strokeDrawMixin, calcPanelMixin, clipboardMixin, menusMixin, selectionEditMixin, shapeOpsMixin, versionsMixin, positionMixin, assetsMixin, selectionMixin, contextMenuMixin, circuitInsertMixin, navigationMixin, inputMixin, pageSizeMixin, contentsMixin, oledCareMixin, zoomPanelMixin, touchMixin, printMixin, inkLayerMixin, perfOverlayMixin, radialMenuMixin, solidInsertMixin, pagesHandleMixin);
+export interface HandwritingView extends HistoryMethods, GeometryMethods, ImagesMethods, CanvasWindowMethods, ImageInsertMethods, PageToolsMethods, ThumbsMethods, CurrentPageMethods, PagesPanelMethods, ToolbarMethods, PdfIOMethods, StrokeDrawMethods, CalcPanelMethods, ClipboardMethods, MenusMethods, SelectionEditMethods, ShapeOpsMethods, VersionsMethods, PositionMethods, AssetsMethods, SelectionMethods, ContextMenuMethods, CircuitInsertMethods, NavigationMethods, InputMethods, PageSizeMethods, ContentsMethods, OledCareMethods, ZoomPanelMethods, TouchMethods, PrintMethods, InkLayerMethods, PerfOverlayMethods, RadialMenuMethods, SolidInsertMethods, PagesHandleMethods, PlotInsertMethods {}
+Object.assign(HandwritingView.prototype, historyMixin, geometryMixin, imagesMixin, canvasWindowMixin, imageInsertMixin, pageToolsMixin, thumbsMixin, currentPageMixin, pagesPanelMixin, toolbarMixin, pdfIOMixin, strokeDrawMixin, calcPanelMixin, clipboardMixin, menusMixin, selectionEditMixin, shapeOpsMixin, versionsMixin, positionMixin, assetsMixin, selectionMixin, contextMenuMixin, circuitInsertMixin, navigationMixin, inputMixin, pageSizeMixin, contentsMixin, oledCareMixin, zoomPanelMixin, touchMixin, printMixin, inkLayerMixin, perfOverlayMixin, radialMenuMixin, solidInsertMixin, pagesHandleMixin, plotInsertMixin);

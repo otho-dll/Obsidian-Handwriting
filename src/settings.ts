@@ -98,14 +98,16 @@ export interface HandwritingSettings {
     /** Radial menu: the tools / actions on the outer ring (in order, clockwise from the top) and its own colors inside (0–4). */
     radialItems: string[];
     radialColors: string[];
+    /** Radial menu colors shown while the highlighter is the active tool (0–4; by default the highlighter palette). */
+    radialHighlighterColors: string[];
+    /** Function plots go into the note as ink (pen strokes) rather than an image – the last choice in the plot dialog. */
+    plotAsInk: boolean;
     /** Radial menu size (rings and fields). */
     radialSize: 'compact' | 'normal' | 'large';
     /** Colors added with "+" in the Insert solid dialog (its own list – the pen palette is separate). */
     solidColors: string[];
     /** Tool used while the side button is held ('hold'). */
     penHoldTool: 'pen' | 'lasso' | 'eraser' | 'highlighter';
-    /** Tap with two fingers = undo, with three = redo. */
-    fingerTapUndo: boolean;
     /** Eraser vs highlighter: 'off' = never erased, 'whole' = removes the whole stroke at a touch, 'partial' = cuts pieces out. */
     highlighterErase: 'off' | 'whole' | 'partial';
     /** Menu on a long finger press on the page. */
@@ -137,8 +139,11 @@ export interface HandwritingSettings {
     /** Eraser vs shapes (and pieces of partly erased shapes): 'off' = never erased, 'whole' = removes the whole shape, 'partial' = cuts a piece out. */
     shapeErase: 'off' | 'whole' | 'partial';
 
-    /** Where pasted images and PDF pages are stored: the plugin's hidden folder or Obsidian's attachment folder. */
-    attachmentLocation: 'hidden' | 'vault';
+    /**
+     * Where pasted images and PDF pages are stored: the plugin's hidden folder, Obsidian's attachment folder, or
+     * inside the note file itself (as data: URLs – one self-contained file, but a bigger one).
+     */
+    attachmentLocation: 'hidden' | 'vault' | 'embedded';
 
     /** Version history: automatic note snapshots in the note's hidden folder. */
     historyEnabled: boolean;
@@ -242,10 +247,11 @@ export const DEFAULT_SETTINGS: HandwritingSettings = {
     penButtonAction: 'radial',
     radialItems: ['pen', 'highlighter', 'lasso', 'shape', 'minicalc'],
     radialColors: ['#000000', '#dc2626', '#2563eb', '#1fb800'],
+    radialHighlighterColors: DEFAULT_HIGHLIGHTER_PALETTE.slice(0, 4),
+    plotAsInk: true,
     radialSize: 'compact',
     solidColors: [],
     penHoldTool: 'eraser',
-    fingerTapUndo: false,
     highlighterErase: 'whole',
     longPressMenu: true,
     longPressMs: 900,

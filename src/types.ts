@@ -1,4 +1,4 @@
-import type { PlotSpec } from './math/plot';
+import type { PlotSpec, Plot2D } from './math/plot';
 import type { SolidSpec } from './solid/types';
 import type { Circuit } from './circuit/types';
 import type { CircuitLook } from './circuit/circuitModal';
@@ -29,7 +29,7 @@ export interface Stroke {
     lock?: boolean;       // locked: cannot be selected, moved or erased (format v3)
     alpha?: number;       // pen opacity 0.1–1 (missing = 1, fully opaque)
     round?: boolean;      // highlighter: round ends and corners like a marker (missing = flat ends)
-    src?: StrokeSource;   // first stroke of an inserted 3D solid / circuit: what it was drawn from (allows editing it later)
+    src?: StrokeSource;   // first stroke of an inserted 3D solid / circuit / function plot (as ink): what it was drawn from (allows editing it later)
     sid?: string;         // every stroke of such a drawing: the drawing's id (see view/drawingSource.ts)
 }
 /**
@@ -39,7 +39,8 @@ export interface Stroke {
  */
 export type StrokeSource = { id: string; n: number; pts: number; ink: string; width: number } & (
     | { type: 'solid'; spec: SolidSpec }
-    | { type: 'circuit'; circuit: Circuit; look: CircuitLook });
+    | { type: 'circuit'; circuit: Circuit; look: CircuitLook }
+    | { type: 'plot'; spec: Plot2D });
 export interface ImageItem {
     id: string;
     path?: string;   // file path in the vault (preferred)

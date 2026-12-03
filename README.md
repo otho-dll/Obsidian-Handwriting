@@ -212,8 +212,9 @@ last result, and it fades while you write next to it. It shares the history with
 
 #### Function plots
 ⋯ menu or command. Functions, parametric and polar curves, or data points with a fitted curve. Options include
-*One period*, π-based ticks, a clean style without a grid and size presets. Plots are inserted as images and stay
-**editable** (right-click → *Edit plot*).
+*One period*, π-based ticks, a clean style without a grid and size presets. A 2D plot goes in as **ink** (pen
+strokes you can erase, recolor and write over, with your own axis / grid colors) or as an image - *Insert as* in the
+dialog; 3D surfaces are images. Both stay **editable** (right-click → *Edit plot*).
 
 #### Circuit diagrams
 Toolbar button **Circuit**, ⋯ menu or command. Build the skeleton of a schematic in seconds - everything works with a
@@ -334,6 +335,10 @@ Lectures/Physics/.Lecture 1.hnote-data/           ← hidden folder of this note
 - Images the note no longer uses move to `history/attachments` and are removed once no version needs them.
 - Prefer Obsidian's attachment folder? Settings → Files → Export and import → *Where to keep pasted images and PDF pages*.
   Some sync services (e.g. Obsidian Sync) skip hidden folders.
+- Want **one file with everything**? Choose *Inside the note file* there: images and PDF pages are stored in the
+  `.hnote` file itself (bigger file - a 30-page PDF is roughly 5-15 MB - and some sync plans limit file size).
+  The command *Embed images of the current note into the note file* does it for an existing note; the hidden-folder
+  command moves them back out. Version history keeps each embedded image only once (`history/blobs`).
 
 #### Privacy
 - **No network requests, no telemetry.** PDF import uses the PDF engine bundled with Obsidian.
@@ -412,7 +417,7 @@ bottom of each page.
 | Tools → Pen | pressure, thickness values (Advanced: sensitivity strength) |
 | Tools → Colors | five quick colors for the pen and for the highlighter |
 | Tools → Mouse and keyboard | middle-button and hold-a-key panning, the radial menu key |
-| Controls → Touch and palm | palm rejection, pinch zoom, long-press menu, two-finger tap to undo (Advanced: timings, palm size) |
+| Controls → Touch and palm | palm rejection, pinch zoom, long-press menu (Advanced: timings, palm size) |
 | Controls → Pen button and radial menu | side button (switch / hold / radial menu …), radial menu size, the radial menu editor |
 | Controls → Display and OLED | canvas sharpness, fading toolbar, pixel shift, dim when idle (Advanced: low-latency ink) |
 | Appearance → Toolbar | tool options (popups / dock / side dock), tools and shortcut buttons |
@@ -441,7 +446,8 @@ Insert solid window).
 | Show version history / Save a version now | |
 | Go to page… / Set title of the current page | |
 | Zoom to favorite zoom (repeat to cycle) / Save current zoom as favorite | |
-| Move images of the current note into its hidden folder | for notes created before the hidden folder existed |
+| Move images of the current note into its hidden folder | for notes created before the hidden folder existed, or to take embedded images out of the note file |
+| Embed images of the current note into the note file | one self-contained `.hnote` file |
 | Remove unused images from the current note's hidden folder | |
 | Save the PDF converter script / Copy terminal line to convert this note to PDF with Python | |
 | Show debug log | when *Debug logging* is on (Settings → Troubleshooting) |

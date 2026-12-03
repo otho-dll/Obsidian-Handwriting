@@ -125,6 +125,20 @@ export const geometryMixin = defineMixin({
         return false;
     },
 
+    /** Arrow head of a line with an arrow: the eraser touches one of its two wings. */
+    arrowHeadHit(s: Stroke, a: Point, b: Point, r: number) {
+        const p0 = s.points[0], p1 = s.points[s.points.length - 1];
+        if (!p0 || !p1) return false;
+        const R = r + s.width / 2;
+        const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        const head = Math.max(12, Math.max(0.5, s.width) * 5);
+        for (const d of [-Math.PI / 6, Math.PI / 6]) {
+            const w = this.mkPoint(p1.x - head * Math.cos(ang + d), p1.y - head * Math.sin(ang + d));
+            if (this.segSegDist(w, p1, a, b) <= R) return true;
+        }
+        return false;
+    },
+
     /** Closed polygon (split / stretched shape): touching its outline, or its inside when it is filled. */
     closedPolyHit(s: Stroke, a: Point, b: Point, r: number) {
         const poly = s.points;
@@ -164,21 +178,33 @@ export const geometryMixin = defineMixin({
             let s = s0;
             if (s.isEraser || s.lock) { keep(s); continue; }   // the eraser doesn't touch locked items
             // A piece of a partly erased shape (poly) still counts as a shape.
-            const shapeLike = !!s.shape || !!s.poly;
+            // So do the strokes of an inserted circuit / 3D solid (they are drawn from shapes).
+            const shapeLike = !!s.shape || !!s.poly || !!s.sid;
             if (skip && ((skip.shapes && shapeLike) || (skip.highlighter && s.isHighlighter))) { keep(s); continue; }
 
             // Quick rejection by bounding box (from the cache).
             const bb = this.getStrokeBBox(s);
             if (bb.x0 > maxAx || bb.x1 < minAx || bb.y0 > maxAy || bb.y1 < minAy) { keep(s); continue; }
 
+            let arrowCut = false, headHit = false;
             if (s.shape) {
-                const canCut = !wholeShapes && !(s.fill && s.shape !== 'line') && !s.arrow;
+                const isArrow = s.shape === 'line' && !!s.arrow;
+                headHit = isArrow && this.arrowHeadHit(s, a, b, r);
+                const canCut = !wholeShapes && !(s.fill && s.shape !== 'line');
                 if (!canCut) {
-                    if (this.shapeHit(s, a, b, r)) { begin(idx); changed = true; mark(s0); continue; }
+                    if (this.shapeHit(s, a, b, r) || headHit) { begin(idx); changed = true; mark(s0); continue; }
                     keep(s);
                     continue;
                 }
-                if (!this.shapeHit(s, a, b, r)) { keep(s); continue; }
+                if (!this.shapeHit(s, a, b, r)) {
+                    if (!headHit) { keep(s); continue; }
+                    // only the head was touched: the line stays, without its arrow head
+                    begin(idx); changed = true; mark(s0);
+                    const { arrow: _arrow, ...plain } = s0;
+                    out!.push(plain);
+                    continue;
+                }
+                arrowCut = isArrow;
                 // A shape is turned into a dense polyline and then erased like a normal stroke.
                 const outline = this.shapeOutline(s);
                 const closed = s.shape !== 'line';
@@ -229,7 +255,26 @@ export const geometryMixin = defineMixin({
             begin(idx); changed = true;
             // The highlighter disappears whole when the eraser touches it (plugin setting); same for shape pieces.
             if (s.isHighlighter && wholeHighlighter) { mark(s0); continue; }
-            if (s0.poly && !s0.shape && wholeShapes) { mark(s0); continue; }
+            if ((s0.poly || s0.sid) && !s0.shape && wholeShapes) { mark(s0); continue; }
+            if (arrowCut) {
+                // An arrow is cut into straight lines; the piece that still reaches the tip keeps the head.
+                mark(s0);
+                const { arrow: _arrow, ...base } = s0;
+                let start = -1;
+                const push = (from: number, to: number) => {
+                    if (to <= from) return;
+                    const piece: Stroke = { ...base, points: [pts[from], pts[to]] };
+                    if (to === n - 1 && !headHit) piece.arrow = true;
+                    out!.push(piece);
+                };
+                for (let i = 0; i < n; i++) {
+                    if (bad[i]) { if (start >= 0) push(start, i - 1); start = -1; continue; }
+                    if (start < 0) start = i;
+                    if (i < n - 1 && (cut[i] || bad[i + 1])) { push(start, i); start = -1; }
+                }
+                if (start >= 0) push(start, n - 1);
+                continue;
+            }
             if (dirty) {
                 // Area to redraw: only around the removed segments (not the whole stroke).
                 let lo = n, hi = -1;

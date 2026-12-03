@@ -2,7 +2,7 @@
 //   node scripts/deploy.mjs          – copy once
 //   node scripts/deploy.mjs --watch  – copy again every time one of the files changes
 // The target folder is read from the file ".vault-plugin-dir" (one line, not committed – see .gitignore),
-// e.g.  G:\My Drive\Vault\.obsidian\plugins\handwritten-notebook
+// i.e. the "plugins/handwritten-notebook" folder inside the vault's config folder (set in Obsidian, see Vault#configDir)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

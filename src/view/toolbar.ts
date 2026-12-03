@@ -214,7 +214,7 @@ export const toolbarMixin = defineMixin({
             });
             return () => btns.forEach(([v, b]) => b.toggleClass('active', get() === v));
         };
-        const refreshShapes = eraseRow('Shapes', 'shapes', () => this.plugin.settings.shapeErase, (v) => { this.plugin.settings.shapeErase = v; });
+        const refreshShapes = eraseRow('Shapes', 'shapes (also circuits and 3D solids)', () => this.plugin.settings.shapeErase, (v) => { this.plugin.settings.shapeErase = v; });
         const refreshHl = eraseRow('Highlighter', 'the highlighter', () => this.plugin.settings.highlighterErase, (v) => { this.plugin.settings.highlighterErase = v; });
         // Highlighter ends (only shown for the highlighter): flat like a chisel highlighter, or round like a marker.
         const hlEndGroup = sizePop.createDiv({ cls: "hw-menu-group hw-erase-opts" });

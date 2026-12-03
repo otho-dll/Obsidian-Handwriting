@@ -291,7 +291,8 @@ export const selectionEditMixin = defineMixin({
             let n = remap.get(old);
             if (!n) { n = newId(); remap.set(old, n); }
             return n;
-        };
+        };
+
         const fix = <T extends Item>(it: T): T => {
             const c = deepClone(it);
             const ng = g(it.g);
@@ -424,6 +425,7 @@ export const selectionEditMixin = defineMixin({
         const source = this.selectionSource();
         if (source?.src.type === 'solid') menu.addItem(i => i.setTitle('Edit solid…').setIcon('box').onClick(() => this.editSelectedSolid()));
         if (source?.src.type === 'circuit') menu.addItem(i => i.setTitle('Edit circuit…').setIcon('zap').onClick(() => this.editSelectedCircuit()));
+        if (source?.src.type === 'plot') menu.addItem(i => i.setTitle('Edit plot…').setIcon('line-chart').onClick(() => this.editSelectedPlot()));
         menu.addItem(i => i.setTitle('Cut').setIcon('scissors').onClick(() => this.copySelection(true)));
         menu.addItem(i => i.setTitle('Copy').setIcon('copy').onClick(() => this.copySelection(false)));
         menu.addItem(i => i.setTitle('Duplicate').setIcon('copy-plus').onClick(() => this.duplicateSelection()));

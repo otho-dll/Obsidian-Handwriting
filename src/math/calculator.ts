@@ -48,13 +48,13 @@ const SCI_KEYS: Key[] = [
     ['∫', 'int(', 'Integral: int(x^2, 0, 1)'], ['d/dx', 'der(', 'Derivative: der(x^3, 2)'], ['solve', 'solve(', 'Solve f(x) = 0: solve(x^2 - 2, 1)'], ['x', 'x', 'Variable for ∫, d/dx and solve'], ['e', 'e'], ['%', '%', 'Modulo'],
 ];
 
-// Mini: a pocket calculator – 4 columns × 5 rows. √ takes the root of the number before it (or of the one typed next).
+// Mini: a pocket calculator – 5 columns × 4 rows, "=" two rows tall in the last column (see .hw-calc-pad-mini).
+// √ takes the root of the number before it (or of the one typed next).
 const MINI_KEYS: Key[] = [
-    '7', '8', '9', '÷',
-    '4', '5', '6', '×',
-    '1', '2', '3', '-',
-    '0', '.', ['√', '√', 'Square root of the number'], '+',
-    'C', '⌫', '=',
+    '7', '8', '9', '÷', 'C',
+    '4', '5', '6', '×', '⌫',
+    '1', '2', '3', '-', '=',
+    ['√', '√', 'Square root of the number'], '0', '.', '+',
 ];
 
 /** Shared calculator UI: used in the dialog (command) and in the floating panel on the note. */
@@ -161,19 +161,25 @@ export class CalculatorCore {
         this.setHistoryOpen(!!this.st.historyOpen, false);
     }
 
-    /** The mini calculator: one line for the entry, the result under it, the small keypad. No tabs and no history. */
+    /**
+     * The mini calculator: a display (the entry with the result under it), the exact / decimal switch under the
+     * display, the small keypad. No tabs and no history.
+     */
     private buildMini() {
         const { contentEl } = this;
         contentEl.empty();
         contentEl.removeClass('hw-calc-row');
         contentEl.addClass('hw-calc-mini');
         const main = this.main = contentEl.createDiv({ cls: 'hw-calc-main' });
-        this.input = main.createEl('input', { type: 'text', cls: 'hw-calc-input' });
+        const display = main.createDiv({ cls: 'hw-calc-display' });
+        this.input = display.createEl('input', { type: 'text', cls: 'hw-calc-input' });
         this.input.placeholder = '0';
         if (this.noSoftKeyboard) this.input.setAttribute('inputmode', 'none');
-        this.buildResultRow(main);
+        this.resultEl = display.createDiv({ cls: 'hw-calc-result' });
+        const row = main.createDiv({ cls: 'hw-calc-minirow' });
+        this.buildExactBtn(row);
         this.bindInput();
-        const pad = main.createDiv({ cls: 'hw-calc-pad hw-calc-pad4' });
+        const pad = main.createDiv({ cls: 'hw-calc-pad hw-calc-pad-mini' });
         for (const k of MINI_KEYS) this.addKey(pad, k);
         this.updateExact();
         this.input.addEventListener('input', () => this.preview());
@@ -183,12 +189,17 @@ export class CalculatorCore {
     /** The result line: the exact / decimal switch on the left, the result on the right. */
     private buildResultRow(main: HTMLElement) {
         const row = main.createDiv({ cls: 'hw-calc-resrow' });
-        const b = this.exactBtn = row.createEl('button', { cls: 'hw-calc-mode hw-calc-exactbtn' });
+        this.buildExactBtn(row);
+        this.resultEl = row.createDiv({ cls: 'hw-calc-result' });
+    }
+
+    /** The exact / decimal switch (a/b or 0.5). */
+    private buildExactBtn(parent: HTMLElement) {
+        const b = this.exactBtn = parent.createEl('button', { cls: 'hw-calc-mode hw-calc-exactbtn' });
         b.setAttribute('aria-label', 'Exact or decimal result');
         b.setAttribute('title', 'Exact or decimal result');
         b.addEventListener('mousedown', (e) => e.preventDefault());
         b.onclick = () => this.toggleExact();
-        this.resultEl = row.createDiv({ cls: 'hw-calc-result' });
     }
 
     /** Remembers the cursor of the entry, so the keys write where it was even after the entry lost focus. */
@@ -346,6 +357,7 @@ export class CalculatorCore {
         const el = this.resultEl;
         el.empty();
         el.removeClass('is-error');
+        el.removeClass('has-frac');
         el.dataset.value = text;
         this.shown = { v, text, src };
         if (isMat(v)) {
@@ -355,7 +367,7 @@ export class CalculatorCore {
             return;
         }
         const ex = this.st.decimal ? null : exactOf(v, src);
-        if (ex) { el.createSpan({ text: '= ' }); renderExact(el, ex); }
+        if (ex) { el.createSpan({ text: '= ' }); renderExact(el, ex); el.toggleClass('has-frac', !!el.querySelector('.hw-calc-frac')); }
         else el.createSpan({ text: '= ' + text });
         if (isCx(v)) el.createDiv({ cls: 'hw-calc-polar', text: formatPolar(v, this.st.degrees) });
     }

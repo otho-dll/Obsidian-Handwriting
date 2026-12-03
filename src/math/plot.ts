@@ -29,6 +29,8 @@ export interface Plot2D {
     equal?: boolean;       // same scale on both axes (circles are round)
     lineWidth?: number;    // curve width
     xLabel?: string; yLabel?: string;
+    axisColor?: string;    // axes, ticks, numbers, axis labels, legend text (missing = the dark grays of the image)
+    gridColor?: string;    // grid lines (missing = light gray)
 }
 
 export interface Plot3D {
@@ -370,7 +372,11 @@ function curveLabel(p: Prepared, spec: Plot2D): string {
     return `data (${p.data?.length ?? 0} points)`;
 }
 
-function render2D(ctx: CanvasRenderingContext2D, spec: Plot2D, W: number, H: number) {
+/** Draws a 2D plot. `ink`: no white background or legend boxes (the plot is turned into strokes, see plotInk.ts). */
+export function render2D(ctx: CanvasRenderingContext2D, spec: Plot2D, W: number, H: number, ink = false) {
+    // Colors: the user's axis / grid colors, or the grays of the image
+    const axis = (fallback: string) => spec.axisColor ?? fallback;
+    const gridColor = spec.gridColor ?? '#e3e3e3';
     // Each function is compiled once (used for the Y range and for drawing the curve).
     const prep = prepare(spec);
     const clean = !!spec.clean;
@@ -392,7 +398,7 @@ function render2D(ctx: CanvasRenderingContext2D, spec: Plot2D, W: number, H: num
     const sx = (x: number) => L + (x - xmin) / (xmax - xmin) * pw;
     const sy = (y: number) => T + (1 - (y - ymin) / (ymax - ymin)) * ph;
 
-    if (!clean) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); }
+    if (!clean && !ink) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); }
     ctx.font = '12px sans-serif';
 
     const xstep = spec.piX ? piStep(xmax - xmin, clean ? 8 : 10) : niceStep(xmax - xmin, clean ? 8 : 10);
@@ -406,34 +412,34 @@ function render2D(ctx: CanvasRenderingContext2D, spec: Plot2D, W: number, H: num
     for (let i = Math.ceil(xmin / xstep - 1e-9); i * xstep <= xmax + xstep * 1e-9; i++) {
         const x = i * xstep;
         const px = Math.round(sx(x)) + 0.5;
-        if (spec.grid && !clean) { ctx.strokeStyle = '#e3e3e3'; ctx.beginPath(); ctx.moveTo(px, T); ctx.lineTo(px, T + ph); ctx.stroke(); }
+        if (spec.grid && !clean) { ctx.strokeStyle = gridColor; ctx.beginPath(); ctx.moveTo(px, T); ctx.lineTo(px, T + ph); ctx.stroke(); }
         if (clean) {
             if (Math.abs(x) < xstep * 1e-6 && ay === px) continue;
-            ctx.strokeStyle = '#222'; ctx.beginPath(); ctx.moveTo(px, ax - 4); ctx.lineTo(px, ax + 4); ctx.stroke();
-            ctx.fillStyle = '#333'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            ctx.strokeStyle = axis('#222'); ctx.beginPath(); ctx.moveTo(px, ax - 4); ctx.lineTo(px, ax + 4); ctx.stroke();
+            ctx.fillStyle = axis('#333'); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
             ctx.fillText(xLab(x), px, ax + 6);
         } else {
-            ctx.fillStyle = '#555'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            ctx.fillStyle = axis('#555'); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
             ctx.fillText(xLab(x), px, T + ph + 6);
         }
     }
     for (let i = Math.ceil(ymin / ystep - 1e-9); i * ystep <= ymax + ystep * 1e-9; i++) {
         const y = i * ystep;
         const py = Math.round(sy(y)) + 0.5;
-        if (spec.grid && !clean) { ctx.strokeStyle = '#e3e3e3'; ctx.beginPath(); ctx.moveTo(L, py); ctx.lineTo(L + pw, py); ctx.stroke(); }
+        if (spec.grid && !clean) { ctx.strokeStyle = gridColor; ctx.beginPath(); ctx.moveTo(L, py); ctx.lineTo(L + pw, py); ctx.stroke(); }
         ctx.textBaseline = 'middle';
         if (clean) {
             if (Math.abs(y) < ystep * 1e-6) continue;
-            ctx.strokeStyle = '#222'; ctx.beginPath(); ctx.moveTo(ay - 4, py); ctx.lineTo(ay + 4, py); ctx.stroke();
-            ctx.fillStyle = '#333'; ctx.textAlign = 'right';
+            ctx.strokeStyle = axis('#222'); ctx.beginPath(); ctx.moveTo(ay - 4, py); ctx.lineTo(ay + 4, py); ctx.stroke();
+            ctx.fillStyle = axis('#333'); ctx.textAlign = 'right';
             ctx.fillText(fmtTick(y, ystep), ay - 7, py);
         } else {
-            ctx.fillStyle = '#555'; ctx.textAlign = 'right';
+            ctx.fillStyle = axis('#555'); ctx.textAlign = 'right';
             ctx.fillText(fmtTick(y, ystep), L - 6, py);
         }
     }
     // Axes.
-    ctx.strokeStyle = '#222'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = axis('#222'); ctx.lineWidth = 1.5;
     if (clean) {
         const arrow = (x0: number, y0: number, x1: number, y1: number) => {
             ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
@@ -442,11 +448,11 @@ function render2D(ctx: CanvasRenderingContext2D, spec: Plot2D, W: number, H: num
             ctx.moveTo(x1, y1);
             ctx.lineTo(x1 - h * Math.cos(a - 0.4), y1 - h * Math.sin(a - 0.4));
             ctx.lineTo(x1 - h * Math.cos(a + 0.4), y1 - h * Math.sin(a + 0.4));
-            ctx.closePath(); ctx.fillStyle = '#222'; ctx.fill();
+            ctx.closePath(); ctx.fillStyle = axis('#222'); ctx.fill();
         };
         arrow(L - 10, ax, L + pw + 18, ax);
         arrow(ay, T + ph + 10, ay, T - 16);
-        ctx.font = 'italic 15px serif'; ctx.fillStyle = '#222';
+        ctx.font = 'italic 15px serif'; ctx.fillStyle = axis('#222');
         ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
         ctx.fillText(spec.xLabel?.trim() || 'x', L + pw + 18, ax - 6);
         ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -455,9 +461,9 @@ function render2D(ctx: CanvasRenderingContext2D, spec: Plot2D, W: number, H: num
     } else {
         if (ymin <= 0 && ymax >= 0) { ctx.beginPath(); ctx.moveTo(L, ax); ctx.lineTo(L + pw, ax); ctx.stroke(); }
         if (xmin <= 0 && xmax >= 0) { ctx.beginPath(); ctx.moveTo(ay, T); ctx.lineTo(ay, T + ph); ctx.stroke(); }
-        ctx.strokeStyle = '#888'; ctx.lineWidth = 1;
+        ctx.strokeStyle = axis('#888'); ctx.lineWidth = 1;
         ctx.strokeRect(L + 0.5, T + 0.5, pw, ph);
-        ctx.font = 'italic 13px sans-serif'; ctx.fillStyle = '#444';
+        ctx.font = 'italic 13px sans-serif'; ctx.fillStyle = axis('#444');
         if (spec.xLabel?.trim()) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(spec.xLabel.trim(), L + pw - 4, T + ph - 4); }
         if (spec.yLabel?.trim()) { ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(spec.yLabel.trim(), L + 6, T + 4 + (spec.legend === false ? 0 : spec.curves.length * 20 + 4)); }
         ctx.font = '12px sans-serif';
@@ -504,11 +510,10 @@ function render2D(ctx: CanvasRenderingContext2D, spec: Plot2D, W: number, H: num
         for (const p of prep) {
             const label = curveLabel(p, spec);
             const w = ctx.measureText(label).width;
-            ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            ctx.fillRect(lx, ly - 9, w + 34, 18);
+            if (!ink) { ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(lx, ly - 9, w + 34, 18); }
             ctx.strokeStyle = p.c.color; ctx.lineWidth = 3;
             ctx.beginPath(); ctx.moveTo(lx + 4, ly); ctx.lineTo(lx + 20, ly); ctx.stroke();
-            ctx.fillStyle = '#222'; ctx.fillText(label, lx + 26, ly);
+            ctx.fillStyle = axis('#222'); ctx.fillText(label, lx + 26, ly);
             ly += 20;
         }
     }
@@ -631,14 +636,14 @@ function render3D(ctx: CanvasRenderingContext2D, spec: Plot3D, W: number, H: num
 }
 
 /** `preview` = faster live preview (coarser 3D grid); the inserted image is drawn in full quality. */
-export function renderPlot(canvas: HTMLCanvasElement, spec: PlotSpec, scale = 1, preview = false) {
+export function renderPlot(canvas: HTMLCanvasElement, spec: PlotSpec, scale = 1, preview = false, ink = false) {
     const [W, H] = plotSize(spec);
     canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    if (spec.kind === '2d') render2D(ctx, spec, W, H);
+    if (spec.kind === '2d') render2D(ctx, spec, W, H, ink);
     else render3D(ctx, spec, PLOT_W, PLOT_H, preview ? 32 : 56);
 }
 

@@ -29,6 +29,9 @@ const DIACRITICS: Record<string, [string, 'acute' | 'dot' | 'ogonek' | 'stroke']
     'Ś': ['S', 'acute'], 'Ź': ['Z', 'acute'], 'Ż': ['Z', 'dot'], 'Ł': ['L', 'stroke'],
 };
 
+/** Superscript digits (function plot labels: x², R²): drawn as small raised digits. */
+const SUPERSCRIPT: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-' };
+
 const cache = new Map<string, Glyph | null>();
 
 function glyph(ch: string): Glyph | null {
@@ -36,6 +39,21 @@ function glyph(ch: string): Glyph | null {
     let g: Glyph | null = null;
     if (HERSHEY[ch]) g = decode(HERSHEY[ch]);
     else if (ch === 'µ') g = glyph('μ');
+    else if (ch === '−' || ch === '–') g = glyph('-');
+    else if (ch === 'θ') g = glyph('ϑ');
+    else if (SUPERSCRIPT[ch]) {
+        // a small digit raised above the line (x², 10³…)
+        const base = glyph(SUPERSCRIPT[ch]);
+        if (base) {
+            const k = 0.6, cx = base.left;
+            g = { left: 0, right: (base.right - base.left) * k, lines: base.lines.map(pl => pl.map(([x, y]) => [(x - cx) * k, -2 + (y - BASE) * k] as Pt)) };
+        }
+    } else if (ch === '°') {
+        const ring: Polyline = [];
+        for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI * 2; ring.push([2.5 + 2.5 * Math.cos(a), -9 + 2.5 * Math.sin(a)]); }
+        g = { left: -1, right: 7, lines: [ring] };
+    } else if (ch === '√') g = { left: -2, right: 14, lines: [[[-1, 1], [2, -1], [6, 9], [12, -14], [16, -14]]] };
+    else if (ch === '∈') g = { left: -2, right: 12, lines: [[[10, -7], [4, -7], [1, -5], [0, -2], [1, 1], [4, 3], [10, 3]], [[0, -2], [8, -2]]] };
     else if (DIACRITICS[ch]) {
         const [b, kind] = DIACRITICS[ch];
         const base = glyph(b);

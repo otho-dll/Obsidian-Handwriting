@@ -4,6 +4,31 @@
 /** Escapes text for HTML attributes. */
 const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
+/**
+ * The footer's three "crystal" layers: each is a jagged top edge (an SVG polygon whose corners move back and forth)
+ * over a plain block. Wide screens: the edge is up to 10vw tall (x and y in % of the width); narrow ones: up to 70 px.
+ * [x, y] corners of the edge at the start and in the middle of the loop (SVG animation, no CSS clip-path).
+ */
+const CRYSTALS = [
+    { dur: 8, wide: [[[0, 4], [20, 0], [45, 5], [75, 1], [100, 3]], [[0, 1], [30, 6], [60, 1], [85, 5], [100, 2]]],
+      narrow: [[[0, 30], [30, 10], [60, 35], [100, 15]], [[0, 15], [40, 40], [70, 15], [100, 30]]] },
+    { dur: 6, wide: [[[0, 6], [25, 3], [55, 8], [80, 4], [100, 7]], [[0, 4], [35, 7], [50, 3], [70, 8], [100, 4]]],
+      narrow: [[[0, 45], [35, 25], [65, 50], [100, 30]], [[0, 30], [25, 45], [55, 25], [100, 45]]] },
+    { dur: 4, wide: [[[0, 9], [30, 5], [50, 10], [70, 6], [100, 8]], [[0, 7], [20, 9], [45, 6], [75, 10], [100, 6]]],
+      narrow: [[[0, 60], [25, 45], [50, 65], [75, 50], [100, 55]], [[0, 50], [35, 60], [60, 45], [100, 60]]] },
+];
+function crystalLayers() {
+    // both poses need the same number of corners: the shorter one repeats its last corner
+    const pad = (a, n) => [...a, ...Array(n - a.length).fill(a[a.length - 1])];
+    const edge = (corners, h) => [...corners, [100, h], [0, h]].map(([x, y]) => `${x},${y}`).join(' ');
+    const svg = (cls, h, [a, b], dur) => {
+        const n = Math.max(a.length, b.length), A = edge(pad(a, n), h), B = edge(pad(b, n), h);
+        return `<svg class="crystal ${cls}" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon points="${A}">` +
+            `<animate attributeName="points" values="${A};${B};${A}" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1" dur="${dur * 2}s" repeatCount="indefinite"/></polygon></svg>`;
+    };
+    return CRYSTALS.map((c, i) => `<div class="footer-bg-layer layer-${i + 1}">${svg('crystal-wide', 10, c.wide, c.dur)}${svg('crystal-narrow', 70, c.narrow, c.dur)}<div class="crystal-fill"></div></div>`).join('\n  ');
+}
+
 /** Icons (24 × 24, stroke) used by content.mjs. */
 export const ICONS = {
     pen: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
@@ -164,9 +189,7 @@ ${c.install.steps.map((s, i) => `        <div class="card install-card">
 
 <!-- Footer as on tycho.anulab.tech (three animated crystal layers). -->
 <footer class="siteFooter">
-  <div class="footer-bg-layer layer-1"></div>
-  <div class="footer-bg-layer layer-2"></div>
-  <div class="footer-bg-layer layer-3"></div>
+  ${crystalLayers()}
   <div class="footer-bottom">
     <p class="footer-project">${c.footer.project}</p>
     ${c.footer.lines.map(l => `<p>${l}</p>`).join('\n    ')}

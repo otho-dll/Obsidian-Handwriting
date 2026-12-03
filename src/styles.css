@@ -520,7 +520,7 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 .hw-calc-resrow .hw-calc-exactbtn { flex: 0 0 auto; align-self: center; height: 22px; min-height: 0; padding: 0 6px; line-height: 1; font-size: 0.72em; box-shadow: none; }
 .hw-calc-mini .hw-calc-resrow { gap: 3px; margin: 2px 0; }
 .hw-calc-mini .hw-calc-resrow .hw-calc-exactbtn { height: 18px; padding: 0 4px; font-size: 0.62em; }
-.hw-calc-mini .hw-calc-result:has(.hw-calc-frac) { min-height: 2.3em; }
+.hw-calc-mini .hw-calc-result.has-frac { min-height: 2.3em; }
 .hw-calc-op { background: var(--background-modifier-hover); }
 .hw-calc-eq { grid-column: auto; }
 
@@ -533,7 +533,7 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 .hw-plot-wrap { display: flex; flex-direction: column; gap: 12px; }
 .hw-plot-right { order: -1; }
 .hw-plot-form { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.hw-plot-preview { display: block; width: 100%; max-height: 34vh; object-fit: contain; background: #fff; border: 1px solid var(--background-modifier-border); border-radius: 6px; }
+.hw-plot-preview { display: block; width: 100%; max-height: 34vh; object-fit: contain; background: var(--hw-plot-paper, #fff); border: 1px solid var(--background-modifier-border); border-radius: 6px; }
 .hw-plot-error { color: var(--text-error); min-height: 1.2em; font-size: 0.85em; margin-top: 2px; }
 .hw-plot-curve { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
 .hw-plot-curve input[type=color] { flex: 0 0 34px; width: 34px; height: 30px; padding: 0; border: none; background: none; }
@@ -552,6 +552,13 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 .hw-plot-slider-val { flex: 0 0 42px; text-align: right; }
 .hw-plot-help { font-size: 0.78em; color: var(--text-faint); }
 .hw-plot-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.hw-plot-look { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 10px; }
+.hw-plot-lookrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hw-plot-seg { display: inline-flex; gap: 2px; }
+.hw-plot-seg button { padding: 3px 12px; }
+.hw-plot-seg button.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.hw-plot-color { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9em; }
+.hw-plot-color input[type=color] { width: 32px; height: 24px; padding: 0; border: none; background: none; }
 /* "Insert / Cancel" buttons always visible at the bottom of the dialog (the form scrolls under them). */
 .hw-plot-modal .hw-plot-buttons { position: sticky; bottom: 0; z-index: 3; background: var(--background-primary); padding: 10px 0 2px; border-top: 1px solid var(--background-modifier-border); box-shadow: 0 -10px 14px -10px rgba(0, 0, 0, .45), 0 24px 0 0 var(--background-primary); }
 @media (min-width: 900px) {
@@ -597,13 +604,19 @@ button.hw-swatch-add.hw-swatch-add.hw-swatch-add {
 .hw-calc-float.is-mini .hw-calc-float-switch, .hw-calc-float.is-mini .hw-calc-float-close { width: 24px; height: 20px; padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center; }
 .hw-calc-float.is-mini .hw-calc-float-close { font-size: 1.05em; }
 .hw-calc-float.is-mini .hw-calc-float-body { padding: 4px 5px 5px; }
-.hw-calc-mini .hw-calc-main, .hw-calc-float .hw-calc-mini .hw-calc-main { width: 132px; }
+.hw-calc-mini .hw-calc-main, .hw-calc-float .hw-calc-mini .hw-calc-main { width: 156px; }
 .hw-calc-mini .hw-calc-input { font-size: 0.8em; padding: 2px 5px; height: auto; color: var(--text-muted); }
 .hw-calc-mini .hw-calc-result { font-size: 1.05em; min-height: 1.4em; padding: 1px 2px; white-space: nowrap; }
-.hw-calc-pad4 { grid-template-columns: repeat(4, 1fr); gap: 3px; }
-.hw-calc-pad4 button { padding: 0; height: 26px; font-size: 0.9em; }
-.hw-calc-pad4 .hw-calc-eq { grid-column: span 2; }
-@media (pointer: coarse) { .hw-calc-mini .hw-calc-main, .hw-calc-float .hw-calc-mini .hw-calc-main { width: 160px; } .hw-calc-pad4 button { height: 34px; } }
+/* mini: a display box (entry + result), the a/b switch under it, a 5 × 4 keypad with "=" two rows tall */
+.hw-calc-mini .hw-calc-display { border: 1px solid var(--background-modifier-border); border-radius: 6px; padding: 1px 2px; background: var(--background-primary); }
+.hw-calc-mini .hw-calc-display .hw-calc-input { border: none; box-shadow: none; background: transparent; width: 100%; }
+.hw-calc-mini .hw-calc-display .hw-calc-result { text-align: right; }
+.hw-calc-minirow { display: flex; justify-content: flex-start; margin: 3px 0; }
+.hw-calc-minirow .hw-calc-exactbtn { height: 18px; min-height: 0; padding: 0 5px; line-height: 1; font-size: 0.62em; box-shadow: none; }
+.hw-calc-pad-mini { grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.hw-calc-pad-mini button { padding: 0; height: 26px; font-size: 0.9em; }
+.hw-calc-pad-mini .hw-calc-eq { grid-column: 5; grid-row: 3 / span 2; height: auto; }
+@media (pointer: coarse) { .hw-calc-mini .hw-calc-main, .hw-calc-float .hw-calc-mini .hw-calc-main { width: 190px; } .hw-calc-pad-mini button { height: 34px; } }
 .hw-calc-float .hw-calc-input { font-size: 1.05em; padding: 6px; }
 .hw-calc-float .hw-calc-result { font-size: 1.2em; min-height: 1.5em; }
 .hw-calc-float .hw-calc-pad button { padding: 7px 0; font-size: 0.95em; }
@@ -1318,6 +1331,9 @@ canvas.hw-cur-ns { cursor: ns-resize; }
 .hw-radial-item.is-hot, .hw-radial-item:hover { outline: 3px solid var(--interactive-accent); outline-offset: 1px; }
 /* radial menu editor in the settings: the ring itself, with × on every field, "+" slots and dragging */
 .hw-radial-edit { display: flex; justify-content: center; padding: 10px 0 16px; }
+.hw-radial-colorswitch { display: flex; justify-content: center; gap: 4px; padding-top: 8px; }
+.hw-radial-colorswitch button { font-size: 0.85em; padding: 3px 10px; }
+.hw-radial-colorswitch button.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
 .hw-radial-preview { position: relative; flex: 0 0 auto; }
 .hw-radial-preview .hw-radial { position: absolute; left: 0; top: 0; }
 .hw-radial.is-edit .hw-radial-out { cursor: grab; }
@@ -1469,7 +1485,7 @@ details.hw-set-adv > summary { cursor: pointer; color: var(--text-muted); font-w
 /* Settings pages: a setting whose controls do not fit next to its description puts them on a line of their own
    (the description keeps the whole width instead of being squeezed into a narrow column) */
 .hw-set-pane .hw-set-body { padding: 0; }
-.hw-set-pane .setting-item { flex-wrap: wrap; column-gap: 16px; row-gap: 8px; }
+.hw-set-pane .setting-item { flex-wrap: wrap; gap: 8px 16px; }
 .hw-set-pane .setting-item-info { flex: 1 1 240px; min-width: 0; margin-right: 0; }
 /* a narrow window / a phone: Obsidian may lay a setting out as a column – then a flex-basis would be a height
    (a gap of half the screen between the description and the buttons), so the description takes just its own size */

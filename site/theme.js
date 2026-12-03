@@ -45,4 +45,10 @@
         if (t) { e.preventDefault(); toggle(); }
     });
     window.document.addEventListener('DOMContentLoaded', apply);
+    // Reduced motion: the footer's SVG animations stand still.
+    window.document.addEventListener('DOMContentLoaded', function () {
+        if (!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var svgs = window.document.querySelectorAll('svg.crystal');
+        for (var i = 0; i < svgs.length; i++) if (svgs[i].pauseAnimations) svgs[i].pauseAnimations();
+    });
 })();

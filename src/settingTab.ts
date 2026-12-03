@@ -158,7 +158,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                     this.plugin.refreshViews();
                 };
-                ['Thin', 'Medium', 'Thick'].forEach(lbl => s.addText(t => {
+                for (const lbl of ['Thin', 'Medium', 'Thick']) s.addText(t => {
                     t.inputEl.type = 'number';
                     t.inputEl.step = String(step);
                     t.inputEl.min = String(lim[0]);
@@ -168,7 +168,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     t.inputEl.setAttribute('title', lbl);
                     t.inputEl.addEventListener('change', () => { void commit(); });
                     inputs.push(t.inputEl);
-                }));
+                });
                 s.addExtraButton(b => b.setIcon('reset').setTooltip('Reset to default').onClick(async () => {
                     st[key] = [...def];
                     show();
@@ -212,11 +212,6 @@ export class HandwritingSettingTab extends PluginSettingTab {
                 .setName('Long-press menu (touch)')
                 .setDesc('Open the page menu when you hold a finger still on the page. Turn off if a resting hand still triggers it. (A mouse right-click always opens the menu.)')
                 .addToggle(t => t.setValue(st.longPressMenu).onChange(async (v) => { st.longPressMenu = v; await this.plugin.saveSettings(); }));
-
-            new Setting(c)
-                .setName('Tap with two fingers to undo')
-                .setDesc('A quick tap with two fingers undoes, with three fingers redoes. Ignored while the pen is near the screen and for touches palm rejection ignores.')
-                .addToggle(t => t.setValue(st.fingerTapUndo).onChange(async (v) => { st.fingerTapUndo = v; await this.plugin.saveSettings(); }));
 
             new Setting(adv(c))
                 .setName('Long-press delay')
@@ -326,7 +321,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
 
             // the radial menu: the ring itself, edited in place – × removes, + adds, drag moves, tap a color to change it
             new Setting(c).setName('Radial menu').setHeading().settingEl.addClass('hw-set-sub');
-            c.createEl('p', { cls: 'setting-item-description hw-set-note', text: `Opens with the pen's side button (choose "Radial menu at the pen" above) or at the mouse pointer with the radial menu key (Tools → Mouse and keyboard). Below is the ring: × removes a field, + adds one, drag a tool round the ring to move it, tap a color to change it. ${RADIAL_MIN}–${RADIAL_MAX} tools; 0–4 colors of its own (not the toolbar's).` });
+            c.createEl('p', { cls: 'setting-item-description hw-set-note', text: `Opens with the pen's side button (choose "Radial menu at the pen" above) or at the mouse pointer with the radial menu key (Tools → Mouse and keyboard). Below is the ring: × removes a field, + adds one, drag a tool round the ring to move it, tap a color to change it. ${RADIAL_MIN}–${RADIAL_MAX} tools; 0–4 colors of its own (not the toolbar's). The highlighter has its own colors in the ring: switch below to edit them.` });
             new Setting(c)
                 .setName('Radial menu size')
                 .setDesc('How big the ring is around the pen / pointer.')
@@ -336,15 +331,24 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     .addOption('large', 'Large')
                     .setValue(st.radialSize)
                     .onChange(async (v) => { st.radialSize = v as HandwritingSettings['radialSize']; renderRadial(); await this.plugin.saveSettings(); }));
+            // which colors the inner ring shows (and edits): the pen's (also for shapes) or the highlighter's
+            let colorKey: 'radialColors' | 'radialHighlighterColors' = 'radialColors';
+            const colorSwitch = c.createDiv({ cls: 'hw-radial-colorswitch' });
+            const switchBtns = ([['radialColors', 'Pen & shapes colors'], ['radialHighlighterColors', 'Highlighter colors']] as const).map(([key, text]) => {
+                const b = colorSwitch.createEl('button', { text });
+                b.onclick = () => { colorKey = key; renderRadial(); };
+                return [key, b] as const;
+            });
             const rPrev = c.createDiv({ cls: 'hw-radial-edit' }).createDiv({ cls: 'hw-radial-preview' });
             const renderRadial = () => {
+                for (const [key, b] of switchBtns) b.toggleClass('is-active', key === colorKey);
                 rPrev.empty();
                 rPrev.style.width = rPrev.style.height = `${radialRingSize(st.radialSize, true)}px`;
                 const all = radialChoices().filter(a => !(a.id === 'screenshot' && !Platform.isWin));
                 const ids = st.radialItems.filter(id => all.some(a => a.id === id));
-                const colors = radialColorList(st.radialColors);
+                const colors = radialColorList(st[colorKey]);
                 const saveItems = (next: string[]) => { st.radialItems = next; renderRadial(); void this.plugin.saveSettings(); };
-                const saveColors = (next: string[]) => { st.radialColors = next; renderRadial(); void this.plugin.saveSettings(); };
+                const saveColors = (next: string[]) => { st[colorKey] = next; renderRadial(); void this.plugin.saveSettings(); };
                 buildRadialRing(rPrev.createDiv(), radialEntries(ids), colors.map(col => ({ label: col, color: col })), {
                     canRemove: ids.length > RADIAL_MIN,
                     canAdd: ids.length < RADIAL_MAX,
@@ -353,7 +357,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                     onMove: (from, to) => { const arr = [...ids]; const [m] = arr.splice(from, 1); arr.splice(to, 0, m); saveItems(arr); },
                     onColor: (k, col) => { const next = [...colors]; next[k] = col; saveColors(next); },
                     onRemoveColor: (k) => saveColors(colors.filter((_, x) => x !== k)),
-                    onAddColor: () => saveColors([...colors, '#808080']),
+                    onAddColor: () => saveColors([...colors, colorKey === 'radialHighlighterColors' ? '#facc15' : '#808080']),
                     onAdd: (ev) => {
                         // what can be added, in groups; already on the ring – grayed out
                         const menu = new Menu();
@@ -411,7 +415,7 @@ export class HandwritingSettingTab extends PluginSettingTab {
                 .setName('Default page pattern')
                 .setDesc('Used by notes that have no pattern of their own. Change a single note or page from the toolbar menu (⋯ → Pages and style).')
                 .addDropdown(d => {
-                    PAGE_TEMPLATES.forEach(t => d.addOption(t.id, t.label));
+                    for (const t of PAGE_TEMPLATES) d.addOption(t.id, t.label);
                     d.setValue(st.defaultTemplate).onChange(async (v) => { st.defaultTemplate = v as PageTemplate; await this.plugin.saveSettings(); this.plugin.refreshViews(); });
                 });
             new Setting(c)
@@ -571,10 +575,11 @@ export class HandwritingSettingTab extends PluginSettingTab {
             const nm = category('naming', 'Naming scheme', 'file-pen-line', 'files');
             new Setting(c)
                 .setName('Where to keep pasted images and PDF pages')
-                .setDesc('Hidden folder: every note gets its own hidden folder next to it (".Note name.hnote-data") with its images, PDF pages and version history – the note and this folder together contain everything, and the folder follows the note when you rename, move or delete it. To move images of older notes there, run the command "Move images of the current note into its hidden folder". Note: some sync services – for example Obsidian Sync – may skip hidden folders; if images do not appear on your other devices, choose the attachment folder.')
+                .setDesc('Hidden folder: every note gets its own hidden folder next to it (".Note name.hnote-data") with its images, PDF pages and version history – the note and this folder together contain everything, and the folder follows the note when you rename, move or delete it. To move images of older notes there, run the command "Move images of the current note into its hidden folder". Note: some sync services – for example Obsidian Sync – may skip hidden folders; if images do not appear on your other devices, choose the attachment folder. Inside the note file: images and PDF pages are stored in the .hnote file itself, so one file holds everything (easy to send or back up). The file gets much bigger (a 30-page PDF is roughly 5–15 MB), every save writes all of it, and some sync services limit file sizes (Obsidian Sync Standard: 5 MB per file). To embed the images of an existing note, run the command "Embed images of the current note into the note file".')
                 .addDropdown(d => d
                     .addOption('hidden', 'Hidden folder next to the note')
                     .addOption('vault', 'Obsidian attachment folder')
+                    .addOption('embedded', 'Inside the note file')
                     .setValue(st.attachmentLocation)
                     .onChange(async (v) => { st.attachmentLocation = v as HandwritingSettings['attachmentLocation']; await this.plugin.saveSettings(); }));
             new Setting(c).setName('PDF without Obsidian (Python)').setHeading().settingEl.addClass('hw-set-sub');

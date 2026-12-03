@@ -37,24 +37,11 @@ export const imageInsertMixin = defineMixin({
         return image;
     },
 
-    // --- FUNCTION PLOTS ---
-    insertPlot() {
-        const pageIndex = this.pageIndexAtViewCenter();
-        new PlotModal(this.app, null, async (spec, png) => {
-            const img = await this.addImageBlob(png, pageIndex, 0);
-            if (!img) return;
-            img.plot = spec;
-            this.requestSave();
-            this.activateLassoForInsert();
-            this.selection = { page: pageIndex, strokes: [], images: [img] };
-            this.updateSelectionUI();
-            this.redrawPage(pageIndex);
-        }).open();
-    },
-
+    // --- FUNCTION PLOTS (images; ink plots: plotInsert.ts) ---
     editPlot(pageIndex: number, img: ImageItem) {
         if (!img.plot) return;
         new PlotModal(this.app, img.plot, async (spec, png) => {
+            if (!png) return;
             const path = await this.saveAsset(await png.arrayBuffer(), 'png');
             const before = this.snapImage(img);
             // The aspect ratio may have changed (e.g. a "wide" plot): keep the width, height from the new image.

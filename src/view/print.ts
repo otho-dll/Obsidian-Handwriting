@@ -66,8 +66,10 @@ export const printMixin = defineMixin({
             const win = frame.contentWindow;
             if (!doc || !win) throw new Error('no print frame');
             doc.title = this.file?.basename ?? 'Handwritten note';
-            const style = doc.createElement('style');
-            style.textContent = [
+            // The frame's own style sheet (no <style> element): made by the frame's window, so its document can adopt it.
+            const FrameSheet = (win as Window & typeof globalThis).CSSStyleSheet;
+            const css = new FrameSheet();
+            css.replaceSync([
                 '@page { size: A4 portrait; margin: 0; }',
                 '@page landscape { size: A4 landscape; margin: 0; }',
                 'html, body { margin: 0; padding: 0; background: #fff; }',
@@ -77,14 +79,13 @@ export const printMixin = defineMixin({
                 '.sheet.landscape { page: landscape; width: 297mm; height: 209.5mm; align-items: center; }',
                 '.sheet img { display: block; max-width: 100%; max-height: 100%; }',
                 '* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
-            ].join('\n');
-            doc.head.appendChild(style);
+            ].join('\n'));
+            doc.adoptedStyleSheets = [css];
+            // elements are made with Obsidian's helpers and move into the frame's document when appended
             const imgs: HTMLImageElement[] = [];
             for (const s of sheets) {
-                const sheet = doc.createElement('div');
-                sheet.className = `sheet ${s.landscape ? 'landscape' : 'portrait'}`;
-                const img = doc.createElement('img');
-                img.src = s.url;
+                const sheet = createDiv({ cls: `sheet ${s.landscape ? 'landscape' : 'portrait'}` });
+                const img = createEl('img', { attr: { src: s.url } });
                 img.style.width = `${s.wMm}mm`;
                 img.style.height = `${s.hMm}mm`;
                 sheet.appendChild(img);

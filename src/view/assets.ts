@@ -2,11 +2,27 @@ import { defineMixin } from './mixin';
 import { Notice, TFile, TFolder } from 'obsidian';
 import { IMAGE_MAX_SIDE } from '../constants';
 import { ImageItem, PageData } from '../types';
-import { mimeFromPath, extFromMime, canvasToBlob, newId } from '../utils';
-import { VaultAdapter, isSafeRef, DATA_SUFFIX, LOCAL_PREFIX, dataDirFor, resolveRef, isLocalRef, historyAttachPath, ensureDir, writeDataMeta, readDataMeta, copyLocalRef } from '../dataFolder';
+import { mimeFromPath, extFromMime, canvasToBlob, newId, blobToDataUrl } from '../utils';
+import { VaultAdapter, isSafeRef, isSafeDataUrl, DATA_SUFFIX, LOCAL_PREFIX, dataDirFor, resolveRef, isLocalRef, historyAttachPath, ensureDir, writeDataMeta, readDataMeta, copyLocalRef } from '../dataFolder';
 
 /** File types the "move images into the hidden folder" command may move. */
 const MOVABLE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'pdf']);
+/** File types that can be embedded in the note (as data:image URLs). */
+const EMBEDDABLE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif']);
+
+/** The bytes of a data:image URL and its file extension. */
+function dataUrlBytes(url: string): { data: ArrayBuffer; ext: string } | null {
+    const m = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is.exec(url);
+    if (!m) return null;
+    try {
+        const bin = atob(m[2]);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return { data: out.buffer, ext: extFromMime(m[1].toLowerCase()) };
+    } catch {
+        return null;
+    }
+}
 
 /** Image and attachment files of the note (hidden data folder, image URLs). */
 export const assetsMixin = defineMixin({
@@ -97,16 +113,45 @@ export const assetsMixin = defineMixin({
         if (!this.canEdit() || !this.file) return;
         const notePath = this.file.path;
         const old = new Set<string>();
+        let embedded = 0;
         for (const p of this.noteData.pages) {
             if (p.bgPath && !isLocalRef(p.bgPath)) old.add(p.bgPath);
-            for (const im of p.images ?? []) if (im.path && !isLocalRef(im.path)) old.add(im.path);
+            if (!p.bgPath && isSafeDataUrl(p.bgImage)) embedded++;
+            for (const im of p.images ?? []) {
+                if (im.path && !isLocalRef(im.path)) old.add(im.path);
+                if (!im.path && isSafeDataUrl(im.data)) embedded++;
+            }
         }
-        if (old.size === 0) { new Notice('All images of this note are already in its hidden folder.'); return; }
+        if (old.size === 0 && embedded === 0) { new Notice('All images of this note are already in its hidden folder.'); return; }
         const notice = new Notice('Moving images…', 0);
         await this.snapshotNow('manual');
         const a = this.adapterA();
         const dir = `${dataDirFor(notePath)}/attachments`;
         await ensureDir(a, dir);
+        // Images embedded in the note file become files in the hidden folder (the same image only once).
+        const fromData = new Map<string, string>();
+        const extract = async (url: string): Promise<string | null> => {
+            const known = fromData.get(url);
+            if (known) return known;
+            const bytes = dataUrlBytes(url);
+            if (!bytes) return null;
+            const name = `${newId()}.${bytes.ext}`;
+            await a.writeBinary(`${dir}/${name}`, bytes.data);
+            const ref = `${LOCAL_PREFIX}attachments/${name}`;
+            fromData.set(url, ref);
+            return ref;
+        };
+        for (const p of this.noteData.pages) {
+            if (!p.bgPath && p.bgImage && isSafeDataUrl(p.bgImage)) {
+                const ref = await extract(p.bgImage);
+                if (ref) { p.bgPath = ref; delete p.bgImage; }
+            }
+            for (const im of p.images ?? []) {
+                if (im.path || !im.data || !isSafeDataUrl(im.data)) continue;
+                const ref = await extract(im.data);
+                if (ref) { im.path = ref; delete im.data; }
+            }
+        }
         const map = new Map<string, string>();
         for (const p of old) {
             const f = this.app.vault.getAbstractFileByPath(p);
@@ -124,12 +169,23 @@ export const assetsMixin = defineMixin({
         await writeDataMeta(a, notePath, this.noteData.id);
         this.requestSave();
         await this.save();
-        // Originals to the trash – only those no other note uses.
+        const trashed = await this.trashUnusedOriginals([...map.keys()]);
+        notice.hide();
+        const n = map.size + fromData.size;
+        new Notice(`Moved ${n} image${n === 1 ? '' : 's'} to the note's hidden folder${trashed < map.size ? ` (${map.size - trashed} original${map.size - trashed === 1 ? ' is' : 's are'} still used by other notes and stayed in place)` : ''}.`, 8000);
+    },
+
+    /**
+     * Moves the vault files at `paths` to the trash – only those no other note uses (and folders left empty).
+     * Returns how many were trashed.
+     */
+    async trashUnusedOriginals(paths: string[]): Promise<number> {
+        if (paths.length === 0) return 0;
         const others = this.app.vault.getFiles().filter(f => f.extension === 'hnote' && f !== this.file);
         const texts = await Promise.all(others.map(f => this.app.vault.cachedRead(f).catch(() => '')));
         let trashed = 0;
         const parents = new Set<TFolder>();
-        for (const p of map.keys()) {
+        for (const p of paths) {
             if (texts.some(t => t.includes(JSON.stringify(p).slice(1, -1)))) continue;
             const f = this.app.vault.getAbstractFileByPath(p);
             if (!(f instanceof TFile)) continue;
@@ -139,8 +195,55 @@ export const assetsMixin = defineMixin({
         for (const folder of parents) {
             if (folder.children.length === 0 && folder.path !== '/') { try { await this.app.fileManager.trashFile(folder); } catch { /* stays */ } }
         }
-        notice.hide();
-        new Notice(`Moved ${map.size} file${map.size === 1 ? '' : 's'} to the note's hidden folder${trashed < map.size ? ` (${map.size - trashed} original${map.size - trashed === 1 ? ' is' : 's are'} still used by other notes and stayed in place)` : ''}.`, 8000);
+        return trashed;
+    },
+
+    /**
+     * Puts this note's images and PDF pages into the note file itself (data: URLs), so the one .hnote file holds
+     * everything. Files in the hidden folder are cleaned up by the usual attachment housekeeping (older versions
+     * still find them); files in the vault go to the trash when no other note uses them.
+     */
+    async embedAttachments() {
+        if (!this.canEdit() || !this.file) return;
+        const file = this.file, note = this.noteData;
+        const same = () => this.file === file && this.noteData === note;
+        const refs = new Set<string>();
+        for (const p of note.pages) {
+            if (p.bgPath) refs.add(p.bgPath);
+            for (const im of p.images ?? []) if (im.path) refs.add(im.path);
+        }
+        if (refs.size === 0) { new Notice('All images of this note are already inside the note file.'); return; }
+        const notice = new Notice('Embedding images…', 0);
+        try {
+            await this.snapshotNow('manual');
+            const map = new Map<string, string>();
+            let failed = 0;
+            for (const ref of refs) {
+                const ext = (ref.split('.').pop() ?? '').toLowerCase();
+                const bytes = EMBEDDABLE_EXT.has(ext) ? await this.readAssetBytes(ref) : null;
+                if (!same()) return;
+                if (!bytes) { failed++; continue; }
+                map.set(ref, await blobToDataUrl(new Blob([bytes], { type: mimeFromPath(ref) })));
+            }
+            if (!same()) return;
+            for (const p of note.pages) {
+                const bg = p.bgPath ? map.get(p.bgPath) : undefined;
+                if (bg) { p.bgImage = bg; delete p.bgPath; }
+                for (const im of p.images ?? []) {
+                    const d = im.path ? map.get(im.path) : undefined;
+                    if (d) { im.data = d; delete im.path; }
+                }
+            }
+            if (map.size === 0) { new Notice('The images of this note could not be read – nothing was embedded.'); return; }
+            this.requestSave();
+            await this.save();
+            const vaultFiles = [...map.keys()].filter(r => !isLocalRef(r));
+            await this.trashUnusedOriginals(vaultFiles);
+            this.scheduleAttachSync();
+            new Notice(`Embedded ${map.size} image${map.size === 1 ? '' : 's'} into the note file${failed ? ` (${failed} could not be read and stayed as files)` : ''}.`, 8000);
+        } finally {
+            notice.hide();
+        }
     },
 
     /**
@@ -199,6 +302,8 @@ export const assetsMixin = defineMixin({
 
     /** Saves an image file and returns the path to store in the note ("@/attachments/…" or a vault path). */
     async saveAsset(data: ArrayBuffer, ext: string): Promise<string | null> {
+        // Inside the note file: no file at all – the callers store the image as a data: URL in the note.
+        if (this.plugin.settings.attachmentLocation === 'embedded') return null;
         try {
             const name = `${newId()}.${ext}`;
             if (this.plugin.settings.attachmentLocation === 'hidden' && this.file) {
@@ -229,17 +334,10 @@ export const assetsMixin = defineMixin({
             const gen = this.assetGen;
             const job: Promise<string | null> = (async () => {
                 try {
-                    if (!isSafeRef(ref)) return null;
-                    const path = this.file ? resolveRef(this.file.path, ref) : ref;
-                    const f = this.app.vault.getAbstractFileByPath(path);
-                    const alt = this.file ? historyAttachPath(this.file.path, ref) : null;
-                    let buf: ArrayBuffer;
-                    if (f instanceof TFile) buf = await this.app.vault.readBinary(f);
-                    else if (await this.app.vault.adapter.exists(path)) buf = await this.app.vault.adapter.readBinary(path);   // hidden folder
-                    else if (alt && await this.app.vault.adapter.exists(alt)) buf = await this.app.vault.adapter.readBinary(alt);   // set-aside image (undone removal, older version)
-                    else return null;
+                    const buf = await this.readAssetBytes(ref);
+                    if (!buf) return null;
                     if (gen !== this.assetGen) return null;   // another note is in the view now
-                    const url = URL.createObjectURL(new Blob([buf], { type: mimeFromPath(path) }));
+                    const url = URL.createObjectURL(new Blob([buf], { type: mimeFromPath(ref) }));
                     this.assetUrls.set(ref, url);
                     return url;
                 } catch {
@@ -250,6 +348,22 @@ export const assetsMixin = defineMixin({
             this.assetLoading.set(ref, pending);
         }
         return pending;
+    },
+
+    /** The bytes of an image file the note refers to (vault path or "@/…"), null when it can't be found. */
+    async readAssetBytes(ref: string): Promise<ArrayBuffer | null> {
+        try {
+            if (!isSafeRef(ref)) return null;
+            const path = this.file ? resolveRef(this.file.path, ref) : ref;
+            const f = this.app.vault.getAbstractFileByPath(path);
+            const alt = this.file ? historyAttachPath(this.file.path, ref) : null;
+            if (f instanceof TFile) return await this.app.vault.readBinary(f);
+            if (await this.app.vault.adapter.exists(path)) return await this.app.vault.adapter.readBinary(path);   // hidden folder
+            if (alt && await this.app.vault.adapter.exists(alt)) return await this.app.vault.adapter.readBinary(alt);   // set-aside image (undone removal, older version)
+            return null;
+        } catch {
+            return null;
+        }
     },
 
     async getPageBgUrl(page: PageData): Promise<string | null> {

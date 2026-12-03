@@ -3,6 +3,13 @@ import { Plot2D, Plot3D, PlotSpec, PLOT_COLORS, defaultPlot2D, defaultPlot3D, pl
 import { compile } from './expression';
 import { deepClone } from '../utils';
 
+/**
+ * How the plot goes into the note. `asInk`: as pen strokes (2D only – 3D surfaces are always images);
+ * `canChoose`: the dialog offers Ink / Image (not when editing a plot that already is one of them);
+ * `axisColor` / `gridColor`: colors of an ink plot; `paper`: the note's paper color (background of the ink preview).
+ */
+export interface PlotInsertOptions { asInk: boolean; canChoose: boolean; axisColor: string; gridColor: string; paper: string }
+
 /** Dialog for inserting / editing a function plot (2D: y=f(x), 3D: z=f(x,y)) with a live preview. */
 export class PlotModal extends Modal {
     private p2: Plot2D;
@@ -14,8 +21,13 @@ export class PlotModal extends Modal {
     private tabs: Record<string, HTMLElement> = {};
     private raf = 0;
 
-    constructor(app: App, initial: PlotSpec | null, private onSubmit: (spec: PlotSpec, png: Blob) => void | Promise<void>) {
+    private opts: PlotInsertOptions;
+    private lookEl!: HTMLElement;
+
+    /** `png` is null when the plot goes in as ink (`asInk`). Without `opts` the plot is always an image. */
+    constructor(app: App, initial: PlotSpec | null, private onSubmit: (spec: PlotSpec, png: Blob | null, asInk: boolean) => void | Promise<void>, opts?: PlotInsertOptions) {
         super(app);
+        this.opts = opts ? { ...opts } : { asInk: false, canChoose: false, axisColor: '#222222', gridColor: '#e3e3e3', paper: '#ffffff' };
         this.p2 = initial?.kind === '2d' ? deepClone(initial) : defaultPlot2D();
         this.p3 = initial?.kind === '3d' ? deepClone(initial) : defaultPlot3D();
         this.kind = initial?.kind ?? '2d';
@@ -24,6 +36,18 @@ export class PlotModal extends Modal {
     private editing: boolean;
 
     private get spec(): PlotSpec { return this.kind === '2d' ? this.p2 : this.p3; }
+    /** Goes in as ink: chosen, and a 2D plot. */
+    private get inkMode(): boolean { return this.opts.asInk && this.kind === '2d'; }
+    /** The spec to draw / insert: an ink plot carries its colors, an image plot the default look. */
+    private finalSpec(): PlotSpec {
+        if (this.kind === '3d') return this.p3;
+        const p = { ...this.p2 };
+        if (this.inkMode) { p.axisColor = this.opts.axisColor; p.gridColor = this.opts.gridColor; }
+        else { delete p.axisColor; delete p.gridColor; }
+        return p;
+    }
+    /** The ink / image choice and colors (what the user picked, to remember for the next plot). */
+    get look(): PlotInsertOptions { return { ...this.opts }; }
 
     onOpen() {
         const { contentEl } = this;
@@ -34,6 +58,8 @@ export class PlotModal extends Modal {
 
         const tabs = contentEl.createDiv({ cls: 'hw-plot-tabs' });
         for (const [k, label] of [['2d', '2D  y = f(x)'], ['3d', '3D  z = f(x, y)']] as const) {
+            // an ink plot being edited stays 2D (3D plots are images)
+            if (k === '3d' && this.editing && this.opts.asInk && !this.opts.canChoose) continue;
             const b = tabs.createEl('button', { text: label });
             b.onclick = () => { this.kind = k; this.refreshForm(); };
             this.tabs[k] = b;
@@ -44,6 +70,7 @@ export class PlotModal extends Modal {
         this.preview = right.createEl('canvas', { cls: 'hw-plot-preview' });
         this.errEl = right.createDiv({ cls: 'hw-plot-error' });
 
+        this.lookEl = contentEl.createDiv({ cls: 'hw-plot-look' });
         const btns = contentEl.createDiv({ cls: 'hw-plot-buttons' });
         const cancel = btns.createEl('button', { text: 'Cancel' });
         cancel.onclick = () => this.close();
@@ -58,21 +85,55 @@ export class PlotModal extends Modal {
     }
 
     private async submit() {
-        const err = validatePlot(this.spec);
+        const spec = this.finalSpec();
+        const err = validatePlot(spec);
         if (err) { new Notice(err); return; }
-        const png = await plotToPng(this.spec, 2);
+        if (this.inkMode) { await this.onSubmit(deepClone(spec), null, true); this.close(); return; }
+        const png = await plotToPng(spec, 2);
         if (!png) { new Notice('Could not render the plot.'); return; }
-        await this.onSubmit(deepClone(this.spec), png);
+        await this.onSubmit(deepClone(spec), png, false);
         this.close();
+    }
+
+    /** Ink / Image switch and the colors of an ink plot (2D only). */
+    private buildLook() {
+        const el = this.lookEl;
+        el.empty();
+        el.toggle(this.kind === '2d' && (this.opts.canChoose || this.opts.asInk));
+        if (this.kind !== '2d') return;
+        if (this.opts.canChoose) {
+            const row = el.createDiv({ cls: 'hw-plot-lookrow' });
+            row.createSpan({ text: 'Insert as', cls: 'hw-plot-lbl' });
+            const seg = row.createDiv({ cls: 'hw-plot-seg' });
+            for (const [ink, text, tip] of [[true, 'Ink', 'Pen strokes: erase, recolor and edit it like a circuit'], [false, 'Image', 'A picture of the plot']] as const) {
+                const b = seg.createEl('button', { text, attr: { title: tip, 'aria-label': tip } });
+                b.toggleClass('is-active', this.opts.asInk === ink);
+                b.onclick = () => { this.opts.asInk = ink; this.buildLook(); this.schedulePreview(); };
+            }
+        }
+        if (!this.opts.asInk) return;
+        const colors = el.createDiv({ cls: 'hw-plot-lookrow' });
+        const pick = (label: string, get: () => string, set: (v: string) => void) => {
+            const l = colors.createEl('label', { cls: 'hw-plot-color' });
+            l.createSpan({ text: label });
+            const inp = l.createEl('input', { type: 'color' });
+            inp.value = get();
+            inp.oninput = () => { set(inp.value.toLowerCase()); this.schedulePreview(); };
+        };
+        pick('Axes and text', () => this.opts.axisColor, v => { this.opts.axisColor = v; });
+        pick('Grid', () => this.opts.gridColor, v => { this.opts.gridColor = v; });
     }
 
     private schedulePreview() {
         window.cancelAnimationFrame(this.raf);
         this.raf = window.requestAnimationFrame(() => {
-            const err = validatePlot(this.spec);
+            const spec = this.finalSpec();
+            const err = validatePlot(spec);
             this.errEl.setText(err ?? '');
             if (err) return;
-            try { renderPlot(this.preview, this.spec, 1, true); } catch (e) { this.errEl.setText(e instanceof Error ? e.message : String(e)); }
+            // an ink plot is previewed on the note's paper, without the white background of the image
+            this.preview.setCssProps({ '--hw-plot-paper': this.inkMode ? this.opts.paper : '#ffffff' });
+            try { renderPlot(this.preview, spec, 1, true, this.inkMode); } catch (e) { this.errEl.setText(e instanceof Error ? e.message : String(e)); }
         });
     }
 
@@ -80,6 +141,7 @@ export class PlotModal extends Modal {
         for (const k of Object.keys(this.tabs)) this.tabs[k].toggleClass('is-active', k === this.kind);
         this.body.empty();
         if (this.kind === '2d') this.form2D(); else this.form3D();
+        this.buildLook();
         this.schedulePreview();
     }
 

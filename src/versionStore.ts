@@ -5,7 +5,8 @@
  *
  * File name: date and time, content hash (to skip identical snapshots) and the save reason.
  * Snapshots are gzip-compressed (when the device supports it), and images are not copied – a snapshot points
- * to the same files in the attachments folder as the note.
+ * to the same files in the attachments folder as the note. Images embedded in the note (data: URLs) are kept once
+ * in history/blobs/ and the snapshot holds "hnote-blob:<name>" in their place (readSnapshot puts them back).
  */
 import { VaultAdapter, dataDirFor, ensureDir } from './dataFolder';
 
@@ -99,9 +100,53 @@ export async function listSnapshots(a: VaultAdapter, dir: string, withSize = fal
     return out;
 }
 
-export async function readSnapshot(a: VaultAdapter, path: string): Promise<string> {
+/** Snapshot text as stored: embedded images still as "hnote-blob:…" references (enough to see which files it uses). */
+export async function readSnapshotRaw(a: VaultAdapter, path: string): Promise<string> {
     if (path.endsWith('.gz')) return gunzip(await a.readBinary(path));
     return a.read(path);
+}
+
+/** Snapshot text with its embedded images put back. */
+export async function readSnapshot(a: VaultAdapter, path: string): Promise<string> {
+    const raw = await readSnapshotRaw(a, path);
+    const names = new Set<string>();
+    for (const m of raw.matchAll(BLOB_REF_RE)) names.add(m[1]);
+    if (names.size === 0) return raw;
+    const dir = `${path.slice(0, path.lastIndexOf('/'))}/${BLOB_DIR}`;
+    const data = new Map<string, string>();
+    for (const n of names) {
+        try { data.set(n, await a.read(`${dir}/${n}`)); } catch { /* missing: the image stays empty */ }
+    }
+    return raw.replace(BLOB_REF_RE, (_m, n: string) => JSON.stringify(data.get(n) ?? ''));
+}
+
+/** Folder (inside the history folder) with the embedded images of the snapshots, one file per image. */
+export const BLOB_DIR = 'blobs';
+const BLOB_PREFIX = 'hnote-blob:';
+/** An embedded image in note text: a JSON string with a data:image URL. */
+const DATA_URL_RE = /"(data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+)"/gi;
+/** Its place in a stored snapshot. */
+export const BLOB_REF_RE = /"hnote-blob:([0-9a-z-]+)"/g;
+/** Only bigger images are worth a file of their own. */
+const BLOB_MIN = 2048;
+
+/** File name of an embedded image: two hashes and the length (the same image always gets the same file). */
+export function blobName(dataUrl: string): string {
+    return `${hashText(dataUrl)}${hashText(dataUrl.slice(dataUrl.length >> 1))}-${dataUrl.length.toString(36)}`;
+}
+
+/** Moves the embedded images of a note text to history/blobs/ (each one once) and returns the text pointing to them. */
+async function storeBlobs(a: VaultAdapter, dir: string, text: string): Promise<string> {
+    const found = new Map<string, string>();
+    for (const m of text.matchAll(DATA_URL_RE)) if (m[1].length >= BLOB_MIN) found.set(m[1], blobName(m[1]));
+    if (found.size === 0) return text;
+    const bdir = `${dir}/${BLOB_DIR}`;
+    await ensureDir(a, bdir);
+    for (const [url, name] of found) {
+        const path = `${bdir}/${name}`;
+        if (!(await a.exists(path))) await a.write(path, url);
+    }
+    return text.replace(DATA_URL_RE, (m, url: string) => found.has(url) ? JSON.stringify(BLOB_PREFIX + found.get(url)!) : m);
 }
 
 export interface WriteResult { written: boolean; info?: SnapshotInfo; }
@@ -128,6 +173,7 @@ async function writeSnapshotNow(a: VaultAdapter, dir: string, text: string, reas
     if (existing[0]?.hash === hash) return { written: false };
     if (reason !== 'manual' && existing.some(s => s.hash === hash)) return { written: false };
     const base = `${dir}/${stamp(time)}_${hash}_${reason}`;
+    text = await storeBlobs(a, dir, text);
     const gz = await gzip(text);
     let path: string;
     if (gz) { path = `${base}.hnote.gz`; await a.writeBinary(path, gz); }
