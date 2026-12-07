@@ -5,7 +5,7 @@ import { inkForPaper, drawPageTemplate } from '../templates';
 import { canvasToBlob, blobToDataUrl, loadImageEl } from '../utils';
 import { PdfPageImage, encodeCanvasForPdf, buildPdf } from '../pdf';
 import { A4_W, A4_H } from '../pageFormat';
-import { PdfTarget, cleanFileName, joinPath, PdfTargetModal } from '../pdfTargetModal';
+import { PdfTarget, cleanFileName, joinPath, PdfTargetModal, PdfPagesModal, PdfPagesInfo } from '../pdfTargetModal';
 import { PDF_TARGET_WIDTH, PDF_MAX_HEIGHT } from '../constants';
 import { PageData } from '../types';
 
@@ -22,8 +22,33 @@ export const pdfIOMixin = defineMixin({
     // --- PDF EXPORT ---
     // Pages are redrawn from vector data at high resolution (not from the screen canvases),
     // encoded losslessly (Flate) and assembled into a PDF file saved in the vault next to the note. No print dialog.
-    /** Decides where to save the PDF (per settings: ask / default folder / next to the note). */
-    async pickPdfTarget(): Promise<PdfTarget | null> {
+    /** Decides where to save the PDF (per settings: ask / default folder / next to the note) and which pages go into it. */
+    async pickPdfTarget(): Promise<{ target: PdfTarget; pages: number[] } | null> {
+        const n = this.noteData.pages.length;
+        const info: PdfPagesInfo = { count: n, current: Math.max(0, Math.min(this.activePageIndex, n - 1)) };
+        const fixed = this.fixedPdfTarget();
+        if (fixed) {
+            // No dialog for the place: only the pages are asked for (not for a one-page note).
+            if (n <= 1) return { target: fixed, pages: n ? [0] : [] };
+            return new Promise(resolve => {
+                new PdfPagesModal(this.app, info, pages => resolve(pages ? { target: fixed, pages } : null)).open();
+            });
+        }
+        const st = this.plugin.settings;
+        const noteFolderRaw = this.file?.parent?.path ?? '';
+        const noteFolder = noteFolderRaw === '/' ? '' : noteFolderRaw;
+        const name = cleanFileName(this.file?.basename ?? 'Handwritten Note');
+        const folders = this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder && f.path !== '/').map(f => f.path).sort();
+        const canDisk = canUseDisk();
+        return new Promise(resolve => {
+            new PdfTargetModal(this.app, name, st.pdfLastFolder || noteFolder, folders,
+                { canDisk, diskFolder: st.pdfLastDisk || st.pdfExportDiskFolder, startKind: st.pdfLastKind },
+                info, resolve).open();
+        });
+    },
+
+    /** The save place set in the settings, or null when the user is asked (the "ask" mode). */
+    fixedPdfTarget(): PdfTarget | null {
         const st = this.plugin.settings;
         const title = this.file?.basename ?? 'Handwritten Note';
         const noteFolderRaw = this.file?.parent?.path ?? '';
@@ -37,13 +62,7 @@ export const pdfIOMixin = defineMixin({
             const f = st.pdfExportFolder.trim();
             return { kind: 'vault', path: joinPath(f || noteFolder, name) };
         }
-        const folders = this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder && f.path !== '/').map(f => f.path).sort();
-        const canDisk = canUseDisk();
-        return new Promise<PdfTarget | null>(resolve => {
-            new PdfTargetModal(this.app, name, st.pdfLastFolder || noteFolder, folders,
-                { canDisk, diskFolder: st.pdfLastDisk || st.pdfExportDiskFolder, startKind: st.pdfLastKind },
-                resolve).open();
-        });
+        return null;
     },
 
     /**
@@ -119,14 +138,17 @@ export const pdfIOMixin = defineMixin({
     },
 
     async exportToPDF() {
-        const target = await this.pickPdfTarget();
-        if (!target) return;
+        const picked = await this.pickPdfTarget();
+        if (!picked) return;
+        const { target, pages } = picked;
         const notice = new Notice('Preparing PDF…', 0);
         const SCALE = Platform.isMobile ? Math.min(2, this.plugin.settings.pdfScale) : this.plugin.settings.pdfScale;
         const pdfPages: PdfPageImage[] = [];
         try {
-            for (let i = 0; i < this.noteData.pages.length; i++) {
-                notice.setMessage(`Preparing PDF… page ${i + 1}/${this.noteData.pages.length}`);
+            for (let k = 0; k < pages.length; k++) {
+                const i = pages[k];
+                if (!this.noteData.pages[i]) continue;
+                notice.setMessage(`Preparing PDF… page ${k + 1}/${pages.length}`);
                 const canvas = await this.renderPageForExport(i, SCALE);
                 const PW = this.pageW(i), PH = this.pageH(i);
                 // A page with an imported PDF as its background is a photo-like image (it was stored as a JPEG):
@@ -142,8 +164,9 @@ export const pdfIOMixin = defineMixin({
             notice.setMessage('Saving PDF…');
             const title = this.file?.basename ?? 'Handwritten Note';
             // Page titles go into the PDF as bookmarks (the PDF reader's table of contents).
-            const outline = this.noteData.pages.map((p, i) => ({ title: p.title ?? '', page: i })).filter(o => o.title);
-            const bytes = buildPdf(pdfPages, title, pdfPages.length === this.noteData.pages.length ? outline : []);
+            // (their position among the exported pages; only when no page was skipped, so the numbers match)
+            const outline = pages.map((i, k) => ({ title: this.noteData.pages[i]?.title ?? '', page: k })).filter(o => o.title);
+            const bytes = buildPdf(pdfPages, title, pdfPages.length === pages.length ? outline : []);
             const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
             if (target.kind === 'vault') {
                 const path = target.path;

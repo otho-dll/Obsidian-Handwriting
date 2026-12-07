@@ -1,5 +1,6 @@
 import { App, Modal, Notice } from 'obsidian';
 import { pickDiskFolder } from './disk';
+import { parsePageRange } from './pageRange';
 
 /** The part of the File System Access API used for "Save as…" (Chromium; not in every TypeScript DOM library). */
 export interface SaveFileHandle {
@@ -17,6 +18,77 @@ export type PdfTarget =
 export const cleanFileName = (n: string) => (n.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|]/g, '-').trim() || 'Note') + '.pdf';
 export const joinPath = (folder: string, name: string) => { const f = folder.replace(/^\/+|\/+$/g, ''); return f ? `${f}/${name}` : name; };
 
+/** Pages of the note offered for export: how many there are and which one is current (0-based). */
+export interface PdfPagesInfo { count: number; current: number }
+
+/**
+ * "Pages" row: All / Current page / Range (e.g. "1-3, 5"). Returns a getter with the chosen 0-based
+ * page indices, or null (with a notice) when the range is not valid.
+ */
+export function buildPagesChoice(parent: HTMLElement, info: PdfPagesInfo, onEnter: () => void): () => number[] | null {
+    const all = Array.from({ length: info.count }, (_, i) => i);
+    if (info.count <= 1) return () => all;
+    let choice: 'all' | 'current' | 'range' = 'all';
+    const row = parent.createDiv({ cls: 'hw-pdf-row hw-pdf-pages' });
+    row.createEl('label', { text: `Pages (the note has ${info.count})` });
+    const tabs = row.createDiv({ cls: 'hw-pdf-tabs' });
+    const bAll = tabs.createEl('button', { text: 'All' });
+    const bCur = tabs.createEl('button', { text: `Current (${info.current + 1})` });
+    const bRange = tabs.createEl('button', { text: 'Range' });
+    const rangeIn = row.createEl('input', { type: 'text' });
+    rangeIn.placeholder = `e.g. 1-3, 5  (1–${info.count})`;
+    const refresh = () => {
+        bAll.toggleClass('is-active', choice === 'all');
+        bCur.toggleClass('is-active', choice === 'current');
+        bRange.toggleClass('is-active', choice === 'range');
+        rangeIn.toggle(choice === 'range');
+    };
+    bAll.onclick = () => { choice = 'all'; refresh(); };
+    bCur.onclick = () => { choice = 'current'; refresh(); };
+    bRange.onclick = () => { choice = 'range'; refresh(); rangeIn.focus(); };
+    rangeIn.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } });
+    refresh();
+    return () => {
+        if (choice === 'all') return all;
+        if (choice === 'current') return [Math.max(0, Math.min(info.current, info.count - 1))];
+        const pages = parsePageRange(rangeIn.value, info.count);
+        if (!pages) { new Notice(`Enter valid page numbers, e.g. 1-3, 5 (the note has ${info.count} pages).`); rangeIn.focus(); }
+        return pages;
+    };
+}
+
+/** Small dialog with only the page choice (export modes that don't ask where to save). */
+export class PdfPagesModal extends Modal {
+    private resolved = false;
+    constructor(app: App, private info: PdfPagesInfo, private done: (pages: number[] | null) => void) { super(app); }
+
+    onOpen() {
+        const { contentEl } = this;
+        contentEl.empty();
+        contentEl.addClass('hw-pdf-modal');
+        this.titleEl.setText('Export to PDF');
+        const go = () => { const p = getPages(); if (p) this.finish(p); };
+        const getPages = buildPagesChoice(contentEl, this.info, go);
+        const btns = contentEl.createDiv({ cls: 'hw-pdf-buttons' });
+        btns.createEl('button', { text: 'Cancel' }).onclick = () => this.finish(null);
+        const bOk = btns.createEl('button', { cls: 'mod-cta', text: 'Export' });
+        bOk.onclick = go;
+        window.setTimeout(() => bOk.focus(), 30);
+    }
+
+    private finish(p: number[] | null) {
+        if (this.resolved) return;
+        this.resolved = true;
+        this.done(p);
+        this.close();
+    }
+
+    onClose() {
+        if (!this.resolved) { this.resolved = true; this.done(null); }
+        this.contentEl.empty();
+    }
+}
+
 export interface PdfModalOptions {
     /** Whether saving to a folder on the computer is possible (desktop version). */
     canDisk: boolean;
@@ -29,7 +101,9 @@ export interface PdfModalOptions {
 /** Dialog choosing where to save the PDF: a folder in the vault or a folder on the computer. */
 export class PdfTargetModal extends Modal {
     private resolved = false;
-    constructor(app: App, private defName: string, private defFolder: string, private folders: string[], private opts: PdfModalOptions, private done: (t: PdfTarget | null) => void) { super(app); }
+    constructor(app: App, private defName: string, private defFolder: string, private folders: string[], private opts: PdfModalOptions,
+        private pages: PdfPagesInfo, private done: (r: { target: PdfTarget; pages: number[] } | null) => void) { super(app); }
+    private getPages: () => number[] | null = () => null;
 
     onOpen() {
         const { contentEl } = this;
@@ -43,6 +117,8 @@ export class PdfTargetModal extends Modal {
         nameRow.createEl('label', { text: 'File name' });
         const nameIn = nameRow.createEl('input', { type: 'text' });
         nameIn.value = this.defName.replace(/\.pdf$/i, '');
+
+        this.getPages = buildPagesChoice(contentEl, this.pages, () => save());
 
         const tabs = contentEl.createDiv({ cls: 'hw-pdf-tabs' });
         const tVault = tabs.createEl('button', { text: 'Folder in the vault' });
@@ -101,6 +177,7 @@ export class PdfTargetModal extends Modal {
         bSave.onclick = save;
         bCancel.onclick = () => this.finish(null);
         bElse.onclick = async () => {
+            if (!this.getPages()) return;   // check the pages before the system dialog opens
             const name = cleanFileName(nameIn.value);
             const picker = (window as unknown as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
             if (typeof picker === 'function') {
@@ -119,8 +196,10 @@ export class PdfTargetModal extends Modal {
 
     private finish(t: PdfTarget | null) {
         if (this.resolved) return;
+        const pages = t ? this.getPages() : null;
+        if (t && !pages) return;
         this.resolved = true;
-        this.done(t);
+        this.done(t && pages ? { target: t, pages } : null);
         this.close();
     }
 

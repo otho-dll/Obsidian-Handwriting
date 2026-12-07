@@ -9,11 +9,21 @@ export const pageToolsMixin = defineMixin({
     addPageAt(position: number) {
         if (!this.canEdit() || this.endlessBlocksPages()) return;
         const pos = Math.max(0, Math.min(position, this.noteData.pages.length));
+        // The view stays where it is: the page in the middle of the screen keeps its place on screen.
+        const z = this.currentZoom;
+        const a = this.pageIndexAtViewCenter();
+        const offY = this.pagePositionY + this.pageTop(a) * z;
+        const offX = this.pagePositionX + this.pageLeft(a) * z;
         this.noteData.pages.splice(pos, 0, newPage(this.noteData));
-        this.activePageIndex = pos;
         this.requestSave();
         this.buildPageElements();
-        this.scrollToPage(pos);
+        this.activePageIndex = pos;
+        const a2 = pos <= a ? a + 1 : a;
+        this.stopInertia();
+        this.pagePositionY = offY - this.pageTop(a2) * z;
+        this.pagePositionX = offX - this.pageLeft(a2) * z;
+        this.applyManualZoom();
+        this.scheduleRedrawAfterZoom();
     },
 
     deleteActivePage() {
