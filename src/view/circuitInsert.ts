@@ -1,9 +1,11 @@
+import { Menu, addIcon } from 'obsidian';
 import { defineMixin } from './mixin';
 import { Stroke } from '../types';
 import { newId } from '../utils';
-import { CircuitModal, newCircuitSession, type CircuitLook } from '../circuit/circuitModal';
+import { circuitLookFrom, CircuitModal, elementIconSvg, newCircuitSession, savedLook, type CircuitLook } from '../circuit/circuitModal';
 import { circuitParts, circuitToPolylines, SYMBOL_WIDTH } from '../circuit/geometry';
-import { cloneCircuit } from '../circuit/ops';
+import { cloneCircuit, singleElement } from '../circuit/ops';
+import { ORDER, TYPES } from '../circuit/types';
 import { dropDegenerate, resample } from '../circuit/resample';
 import type { Circuit } from '../circuit/types';
 import type { Polyline } from '../circuit/font';
@@ -14,6 +16,10 @@ export const CIRCUIT_INK = '#000000';
 
 /** Distance between points of an inserted stroke (page units) – the eraser cuts strokes point by point. */
 const RESAMPLE_STEP = 3;
+
+/** Icons of the elements in the "Circuit element…" menu (registered once). */
+let elementIcons = false;
+const elementIcon = (t: string) => 'hw-circuit-' + t;
 
 const plBox = (pls: Polyline[]) => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -27,9 +33,31 @@ export const circuitInsertMixin = defineMixin({
         if (!this.canEdit()) return;
         const plugin = this.plugin;
         const penIdx = Math.max(0, Math.min(this.penSizes.length - 1, this.sizeMem.pen));
-        if (!plugin.circuitSession) plugin.circuitSession = newCircuitSession(penIdx);
+        if (!plugin.circuitSession) plugin.circuitSession = newCircuitSession(penIdx, plugin.settings.circuitLook);
         plugin.circuitSession.look.line = penIdx;          // the circuit is drawn with the current pen
-        new CircuitModal(this.app, plugin.circuitSession, (c, look) => this.placeCircuit(c, look)).open();
+        new CircuitModal(this.app, plugin.circuitSession, (c, look) => this.placeCircuit(c, look), false, look => this.rememberCircuitLook(look)).open();
+    },
+
+    /** The ⚙ options of the circuit editor survive a restart (and are used by "Circuit element…"). */
+    rememberCircuitLook(look: CircuitLook) {
+        this.plugin.settings.circuitLook = savedLook(look);
+        void this.plugin.saveSettings();
+    },
+
+    /** "Circuit element…": a menu of the elements; the picked one goes into the note with short leads (an editable circuit). */
+    insertCircuitElement(anchor?: HTMLElement) {
+        if (!this.canEdit()) return;
+        if (!elementIcons) { elementIcons = true; for (const t of ORDER) addIcon(elementIcon(t), elementIconSvg(t)); }
+        const menu = new Menu();
+        for (const t of ORDER) menu.addItem(i => i.setTitle(TYPES[t].name).setIcon(elementIcon(t)).onClick(() => {
+            const penIdx = Math.max(0, Math.min(this.penSizes.length - 1, this.sizeMem.pen));
+            const look = circuitLookFrom(penIdx, this.plugin.circuitSession?.look ?? this.plugin.settings.circuitLook);
+            this.placeCircuit(singleElement(t, look.autoNum), look);
+        }));
+        const r = anchor?.getBoundingClientRect(), p = this.lastPointerClient;
+        if (r) menu.showAtPosition({ x: r.left, y: r.bottom });
+        else if (p) menu.showAtPosition({ x: p.x, y: p.y });
+        else { const a = this.scrollArea?.getBoundingClientRect(); menu.showAtPosition({ x: a ? a.left + a.width / 2 : 100, y: a ? a.top + a.height / 2 : 100 }); }
     },
 
     /** Pen strokes of a circuit, placed by `at`: wires and labels `width` wide, element symbols thicker. */

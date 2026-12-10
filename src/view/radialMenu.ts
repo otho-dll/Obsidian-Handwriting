@@ -236,25 +236,30 @@ export const radialMenuMixin = defineMixin({
             return { ...e, active, run };
         });
         // the inner ring: the user's own colors (Settings → Controls → Pen button and radial menu), not the toolbar palette
-        // A color goes to the current tool when it has one (pen, highlighter, shapes); otherwise to the pen.
-        const colorTool: 'pen' | 'highlighter' | 'shape' = cur === 'highlighter' || cur === 'shape' ? cur : 'pen';
-        const fillTarget = colorTool === 'shape' && this.shapeColorTarget === 'fill' && this.shapeFill !== 'none';
-        const curColor = (colorTool === 'highlighter' ? this.highlighterColor
-            : colorTool === 'shape' ? (fillTarget ? (this.shapeFillColor || this.shapeColor) : this.shapeColor) : this.penColor).toLowerCase();
-        const toolName = colorTool === 'highlighter' ? 'Highlighter' : colorTool === 'shape' ? (fillTarget ? 'Shape fill' : 'Shape') : 'Pen';
-        // the highlighter has its own colors (Settings → radial menu); pen colors follow the note (white pen in a dark one)
-        const ringColors = colorTool === 'highlighter' ? radialColorList(st.radialHighlighterColors) : radialColorList(st.radialColors).map(c => this.noteInk(c));
-        const inner = ringColors.map(c => ({
-            label: `${toolName} color ${c}`, color: c, active: cur === colorTool && c.toLowerCase() === curColor,
-            run: () => {
-                if (colorTool === 'highlighter') this.highlighterColor = c;
-                else if (colorTool === 'shape') { if (fillTarget) this.shapeFillColor = c; else this.shapeColor = c; }
-                else { this.penColor = c; this.noteRecentPenColor(c); }
-                this.persistMemory();
-                if (cur !== colorTool) this.setTool?.(colorTool);
-                this.refreshToolbarUI?.();
-            },
-        }));
+        // A color goes to the current tool when it has one (pen, highlighter, shapes); otherwise to the pen. Sliding
+        // the pen over a tool first and then onto a color gives the color to that tool (colorsFor(it)).
+        type ColorTool = 'pen' | 'highlighter' | 'shape';
+        const colorsFor = (colorTool: ColorTool) => {
+            const fillTarget = colorTool === 'shape' && this.shapeColorTarget === 'fill' && this.shapeFill !== 'none';
+            const curColor = (colorTool === 'highlighter' ? this.highlighterColor
+                : colorTool === 'shape' ? (fillTarget ? (this.shapeFillColor || this.shapeColor) : this.shapeColor) : this.penColor).toLowerCase();
+            const toolName = colorTool === 'highlighter' ? 'Highlighter' : colorTool === 'shape' ? (fillTarget ? 'Shape fill' : 'Shape') : 'Pen';
+            // the highlighter has its own colors (Settings → radial menu); pen colors follow the note (white pen in a dark one)
+            const ringColors = colorTool === 'highlighter' ? radialColorList(st.radialHighlighterColors) : radialColorList(st.radialColors).map(c => this.noteInk(c));
+            return ringColors.map(c => ({
+                label: `${toolName} color ${c}`, color: c, active: c.toLowerCase() === curColor,
+                run: () => {
+                    if (colorTool === 'highlighter') this.highlighterColor = c;
+                    else if (colorTool === 'shape') { if (fillTarget) this.shapeFillColor = c; else this.shapeColor = c; }
+                    else { this.penColor = c; this.noteRecentPenColor(c); }
+                    this.persistMemory();
+                    if (this.currentTool !== colorTool) this.setTool?.(colorTool);
+                    this.refreshToolbarUI?.();
+                },
+            }));
+        };
+        const curColorTool: ColorTool = cur === 'highlighter' || cur === 'shape' ? cur : 'pen';
+        const inner = colorsFor(curColorTool).map(it => ({ ...it, active: it.active && cur === curColorTool }));
         const items: RadialItem[] = [
             ...outer.map((it, i) => ({ ...it, ring: 'out' as const, a: angleOf(i, outer.length) })),
             ...inner.map((it, i) => ({ ...it, ring: 'in' as const, a: angleOf(i, inner.length) })),
@@ -271,6 +276,7 @@ export const radialMenuMixin = defineMixin({
         const cleanup = () => {
             window.removeEventListener('pointermove', onMove, true);
             window.removeEventListener('pointerup', onUp, true);
+            window.removeEventListener('pointercancel', onCancel, true);
             window.removeEventListener('keydown', onKey, true);
         };
         const close = () => {
@@ -281,15 +287,48 @@ export const radialMenuMixin = defineMixin({
             if (this.radialEl === backdrop) { this.radialEl = null; this.radialClose = null; }
         };
         this.radialClose = close;
-        const pick = (it: RadialItem) => { close(); it.run(); };
+        // `done`: the release over a color also ends in a click on the pressed tool – only the first pick counts
+        const pick = (it: RadialItem) => { if (done) return; close(); it.run(); };
 
-        const els = [...btns.out, ...btns.in];
-        items.forEach((it, i) => {
+        /** Pressed on a tool with colors and not lifted yet: sliding onto a color and lifting gives the tool that color. */
+        let press: number | null = null;
+        const wire = (list: RadialItem[], els: HTMLElement[]) => list.forEach((it, i) => {
             const b = els[i];
-            b.addEventListener('pointerdown', e => e.stopPropagation());
+            b.addEventListener('pointerdown', e => {
+                e.stopPropagation();
+                const id = (it as RadialItem & { id?: string }).id;
+                if (it.ring !== 'out' || (id !== 'pen' && id !== 'highlighter' && id !== 'shape') || e.button > 0) return;
+                press = e.pointerId;
+                arm(id);
+                // a pen / finger holds the button it pressed (implicit capture) – the moves are tracked on the window
+                if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId);
+            });
             b.onclick = (e) => { e.stopPropagation(); pick(it); };
             it.el = b;
         });
+        wire(items, [...btns.out, ...btns.in]);
+
+        /**
+         * The pen slid over a tool with colors: it is "armed" – marked on the ring, and the inner ring shows its colors
+         * (the highlighter has its own) – so a color picked next goes to it.
+         */
+        let armed: ColorTool | null = null;
+        const arm = (tool: ColorTool) => {
+            if (armed === tool) return;
+            armed = tool;
+            for (const it of items) {
+                const id = (it as RadialItem & { id?: string }).id;
+                if (it.ring === 'out' && id && TOOL_IDS.has(id)) it.el?.toggleClass('is-active', id === tool);
+            }
+            for (const it of items.filter(x => x.ring === 'in')) it.el?.remove();
+            const list = colorsFor(tool);
+            const tmp = createDiv();
+            const fresh = buildRadialRing(tmp, [], list, undefined, st.radialSize).in;
+            const newItems: RadialItem[] = list.map((it, i) => ({ ...it, ring: 'in' as const, a: angleOf(i, list.length) }));
+            for (const b of fresh) ring.appendChild(b);
+            wire(newItems, fresh);
+            items.splice(outer.length, items.length - outer.length, ...newItems);
+        };
         ring.addEventListener('pointerdown', e => e.stopPropagation());
         backdrop.addEventListener('pointerdown', () => close());
         backdrop.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); });
@@ -309,24 +348,50 @@ export const radialMenuMixin = defineMixin({
         };
         let hot: RadialItem | null = null;
         let moved = false;
+        /** The color under the pointer (inner ring only, not too far out). */
+        const aimedColor = (x: number, y: number): RadialItem | null => {
+            const d = Math.hypot(x - cx, y - cy);
+            if (d > dims.in + dims.dot) return null;
+            const h = aimed(x, y);
+            return h?.ring === 'in' ? h : null;
+        };
+        const setHot = (h: RadialItem | null) => {
+            if (h === hot) return;
+            hot?.el?.removeClass('is-hot');
+            hot = h;
+            hot?.el?.addClass('is-hot');
+        };
         const onMove = (e: PointerEvent) => {
+            if (press !== null && e.pointerId === press) { setHot(aimedColor(e.clientX, e.clientY)); return; }
             if (!penDown || e.pointerType !== 'pen' || e.buttons === 0) return;
             if (Math.hypot(e.clientX - cx, e.clientY - cy) > PICK_PX) moved = true;
             const h = aimed(e.clientX, e.clientY);
+            const hid = h?.ring === 'out' ? (h as RadialItem & { id?: string }).id : undefined;
+            if (hid === 'pen' || hid === 'highlighter' || hid === 'shape') arm(hid);
             if (h === hot) return;
             hot?.el?.removeClass('is-hot');
             hot = h;
             hot?.el?.addClass('is-hot');
         };
         const onUp = (e: PointerEvent) => {
+            if (press !== null && e.pointerId === press) {
+                press = null;
+                const c = aimedColor(e.clientX, e.clientY);
+                setHot(null);
+                // over a color: that color for the pressed tool; over the tool itself its click picks it as before
+                if (c) { e.preventDefault(); e.stopPropagation(); pick(c); }
+                return;
+            }
             if (!penDown || e.pointerType !== 'pen') return;
             penDown = false;   // later taps work like with a finger
             // the lift still reaches the page, so the stroke started before the menu opened is dropped there
             if (moved && hot) { e.preventDefault(); pick(hot); }
         };
+        const onCancel = (e: PointerEvent) => { if (e.pointerId === press) { press = null; setHot(null); } };
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
         window.addEventListener('pointermove', onMove, true);
         window.addEventListener('pointerup', onUp, true);
+        window.addEventListener('pointercancel', onCancel, true);
         window.addEventListener('keydown', onKey, true);
     },
 });

@@ -4,7 +4,7 @@ import { layoutText, displayLabel } from '../src/circuit/font';
 import { circuitParts, circuitToPolylines, edgeById, edgeGeom, nodeById, scene } from '../src/circuit/geometry';
 import {
     addEdge, addNode, addWire, arrowDir, changeType, deleteEdges, deleteElement, emptyCircuit, findEl, groupOrigin, insertElement,
-    EL_MARGIN, lassoEdges, makeRoom, moveGroup, parallel, rayHitEdge, resolveEnd, settleGroup, splitEdge, startSquare,
+    EL_MARGIN, lassoEdges, makeRoom, moveGroup, parallel, rayHitEdge, resolveEnd, setAutoNumbering, settleGroup, singleElement, splitEdge, startSquare,
 } from '../src/circuit/ops';
 import { dropDegenerate, polyLength, resample } from '../src/circuit/resample';
 import type { Circuit } from '../src/circuit/types';
@@ -287,4 +287,28 @@ test('element symbols are the thick lines; wires, labels and dots the thin ones'
     assert.deepEqual(p.thick, sc.elSym.get(r.id));
     assert.equal(p.thin.length, sc.wires.length + sc.elLabel.get(r.id)!.length);
     assert.equal(circuitToPolylines(c, { dots: true }).length, p.thin.length + p.thick.length);
+});
+
+test('automatic numbering off clears auto labels only, on numbers again', () => {
+    const c = startSquare();
+    const r1 = insertElement(c, c.edges[0].id, 0, 'R', true)!;
+    const r2 = insertElement(c, c.edges[1].id, 0, 'R', true)!;
+    const v = insertElement(c, c.edges[2].id, 0, 'L', true)!;
+    r2.label = '10 ohm';
+    assert.equal(r1.label, 'R1'); assert.equal(v.label, 'L1');
+    assert.equal(setAutoNumbering(c, false), true);
+    assert.equal(r1.label, ''); assert.equal(v.label, ''); assert.equal(r2.label, '10 ohm');
+    assert.equal(setAutoNumbering(c, false), false);
+    setAutoNumbering(c, true);
+    assert.equal(r1.label, 'R1'); assert.equal(v.label, 'L1'); assert.equal(r2.label, '10 ohm');
+});
+
+test('single element gets a branch with leads', () => {
+    const c = singleElement('L', true);
+    assert.equal(c.edges.length, 1);
+    assert.equal(c.edges[0].els[0].label, 'L1');
+    const g = edgeGeom(c, c.edges[0]);
+    assert.ok(g.L > 2 * 18 + 2 * EL_MARGIN);
+    assert.equal(singleElement('R', false).edges[0].els[0].label, '');
+    assert.ok(dropDegenerate(circuitToPolylines(c, { dots: true })).length > 0);
 });

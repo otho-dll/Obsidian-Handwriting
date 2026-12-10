@@ -1,4 +1,4 @@
-import { ICON_SOLID, ICON_CIRCUIT, ICON_CALC, ICON_FIT, ICON_IMAGE, ICON_PLOT, ICON_PAGES, ICON_PDF_IN, ICON_PDF_OUT, ICON_PRINT, ICON_PAGE_STYLE, ICON_SNIP, ICON_HISTORY, ICON_ZOOM_PEN } from './icons';
+import { ICON_SOLID, ICON_CIRCUIT, ICON_CIRCUIT_EL, ICON_CALC, ICON_FIT, ICON_IMAGE, ICON_PLOT, ICON_PAGES, ICON_PDF_IN, ICON_PDF_OUT, ICON_PRINT, ICON_PAGE_STYLE, ICON_SNIP, ICON_HISTORY, ICON_ZOOM_PEN } from './icons';
 
 /**
  * Every action of the toolbar shortcuts and the ⋯ menu.
@@ -13,6 +13,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
     { id: 'zoom', label: 'Zoom (shows the current zoom; fit, 100%, favorites)', title: 'Zoom…', icon: ICON_ZOOM_PEN, menuIcon: 'zoom-in' },
     { id: 'plot', label: 'Function plot', title: 'Function plot…', icon: ICON_PLOT, menuIcon: 'line-chart' },
     { id: 'circuit', label: 'Circuit diagram', title: 'Circuit diagram…', icon: ICON_CIRCUIT, menuIcon: 'zap' },
+    { id: 'circuitel', label: 'Circuit element (resistor, coil, capacitor, source…)', title: 'Circuit element…', icon: ICON_CIRCUIT_EL, menuIcon: 'zap' },
     { id: 'solid', label: '3D solid (cube, cylinder, cone, sphere…)', title: '3D solid…', icon: ICON_SOLID, menuIcon: 'box' },
     { id: 'image', label: 'Insert image', title: 'Insert image…', icon: ICON_IMAGE, menuIcon: 'image-plus' },
     { id: 'pagestyle', label: 'Page style (size, pattern, paper)', title: 'Page style…', icon: ICON_PAGE_STYLE, menuIcon: 'paintbrush' },
@@ -31,7 +32,7 @@ export const quickAction = (id: string) => QUICK_ACTIONS.find(a => a.id === id);
 export const MENU_LAYOUT = {
     /** The classic ⋯ menu: three groups divided by lines (only what is not on the toolbar). */
     classic: [
-        ['image', 'screenshot', 'plot', 'circuit', 'solid', 'calculator'],
+        ['image', 'screenshot', 'plot', 'circuit', 'circuitel', 'solid', 'calculator'],
         ['zoom', 'pages', 'pagestyle'],
         ['importpdf', 'exportpdf', 'print', 'history'],
     ],

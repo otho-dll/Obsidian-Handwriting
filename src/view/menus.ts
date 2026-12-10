@@ -33,7 +33,7 @@ export const menusMixin = defineMixin({
                 id, title, checked,
                 run: () => {
                     // panels that open next to a button wait until the menu has gone (its closing tap would close them)
-                    if (id === 'zoom') window.setTimeout(() => this.runQuickAction(id, anchor()), 30);
+                    if (id === 'zoom' || id === 'circuitel') window.setTimeout(() => this.runQuickAction(id, anchor()), 30);
                     else this.runQuickAction(id, anchor());
                 },
             });
@@ -150,6 +150,7 @@ export const menusMixin = defineMixin({
             case 'fit': this.fitToWidth(); break;
             case 'plot': this.insertPlot(); break;
             case 'circuit': this.insertCircuit(); break;
+            case 'circuitel': this.insertCircuitElement(anchor); break;
             case 'solid': this.insertSolid(); break;
             case 'image': this.importImages(); break;
             case 'pages': this.togglePagesPanel(); break;

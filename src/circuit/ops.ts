@@ -45,6 +45,18 @@ export function isAutoLabel(el: CircuitElement): boolean {
     const p = PREFIX[el.type];
     return !el.label || (!!p && numRe(p).test(el.label));
 }
+/**
+ * Automatic numbering switched in the editor: Off clears the auto labels (R1, C_2…) – own labels stay; On numbers
+ * every element without a label. Returns true when a label changed.
+ */
+export function setAutoNumbering(c: Circuit, on: boolean): boolean {
+    let changed = false;
+    for (const e of c.edges) for (const el of e.els) {
+        if (!on && el.label && isAutoLabel(el)) { el.label = ''; changed = true; }
+        else if (on && !el.label) { const l = autoLabel(c, el.type); if (l) { el.label = l; changed = true; } }
+    }
+    return changed;
+}
 
 // ---- arrows ----
 export type ArrowDir = 'up' | 'down' | 'left' | 'right' | null;
@@ -64,6 +76,14 @@ export function insertElement(c: Circuit, eid: string, k: number, type: ElType, 
     if (DIRECTIONAL.includes(type)) { const d0 = arrowDir(c, e, el); if (d0 === 'down' || d0 === 'left') el.flip = true; }
     makeRoom(c, e.id);
     return el;
+}
+
+/** One element with short leads on a horizontal branch ("Circuit element…" – straight into the note). */
+export function singleElement(type: ElType, autoNum: boolean): Circuit {
+    const c = emptyCircuit();
+    const e = addEdge(c, addNode(c, 0, 0), addNode(c, 2 * G, 0));
+    insertElement(c, e.id, 0, type, autoNum);         // makeRoom gives the branch its length
+    return c;
 }
 
 /** Free wire between two neighbouring symbols, and between a symbol and the end of its branch (px). */

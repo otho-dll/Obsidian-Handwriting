@@ -33,6 +33,8 @@ export const ICON_DASH_DOTTED = `<path d="M4 12h.01"></path><path d="M9 12h.01">
 export const ICON_CALC_MINI = `<rect x="3" y="8" width="11" height="14" rx="1.5"></rect><path d="M6 11.5h5"></path><path d="M6 15h.01"></path><path d="M8.5 15h.01"></path><path d="M11 15h.01"></path><path d="M6 18.5h.01"></path><path d="M8.5 18.5h.01"></path><path d="M11 18.5h.01"></path><path d="M21 3l-5 5"></path><path d="M16 4v4h4"></path>`;
 export const ICON_CALC = `<rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M8 6h8"></path><path d="M8 11h.01"></path><path d="M12 11h.01"></path><path d="M16 11h.01"></path><path d="M8 15h.01"></path><path d="M12 15h.01"></path><path d="M16 15h.01"></path><path d="M8 19h.01"></path><path d="M12 19h.01"></path><path d="M16 19h.01"></path>`;
 export const ICON_SOLID = `<path d="M12 2.8 4 7.2v9.6l8 4.4 8-4.4V7.2z"></path><path d="M4 7.2 12 11.6l8-4.4"></path><path d="M12 11.6v9.6"></path>`;
+/** One coil (inductor) with leads – "Circuit element…". */
+export const ICON_CIRCUIT_EL = `<path d="M2 14h3"></path><path d="M19 14h3"></path><path d="M5 14a2.33 2.33 0 0 1 4.67 0a2.33 2.33 0 0 1 4.66 0a2.33 2.33 0 0 1 4.67 0"></path>`;
 export const ICON_CIRCUIT = `<path d="M2 12h5"></path><path d="M17 12h5"></path><rect x="7" y="9" width="10" height="6" rx="1"></rect><path d="M4 12v6h16v-6"></path>`;
 export const ICON_PLOT = `<path d="M3 3v18h18"></path><path d="M7 15c2-8 4-8 6-3s4 3 5-5"></path>`;
 export const ICON_PAGE_STYLE = `<rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M8.5 8h7M8.5 12h7M8.5 16h4"></path>`;

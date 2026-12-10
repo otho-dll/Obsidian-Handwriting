@@ -5,7 +5,7 @@ import { layoutText, type Polyline } from './font';
 import { canonNormal, edgeById, edgeGeom, nodeById, projOnto, scene, symbolLocal, degrees, SYMBOL_WIDTH, type Vec } from './geometry';
 import {
     addWire, arrowDir, changeType, cloneCircuit, deleteEdges, deleteElement, deleteNode, findEl, groupOrigin, hitTest, insertElement,
-    insertIndexAt, lassoEdges, moveElement, moveGroup, parallel, plusSlots, resolveEnd, segDist, settleGroup, settleNode, shiftElement,
+    insertIndexAt, lassoEdges, moveElement, moveGroup, parallel, plusSlots, resolveEnd, segDist, setAutoNumbering, settleGroup, settleNode, shiftElement,
     startSquare, type End, type Hit,
 } from './ops';
 import { DIRECTIONAL, GRID, ORDER, SHEET_H, SHEET_W, TYPES, type Circuit, type ElType } from './types';
@@ -22,8 +22,22 @@ export interface CircuitLook { size: number; line: number; autoNum: boolean; dot
 /** Editor state kept for the whole Obsidian session (survives Cancel / ×). */
 export interface CircuitSession { circuit: Circuit; hist: string[]; redo: string[]; look: CircuitLook }
 
-export function newCircuitSession(lineIdx: number): CircuitSession {
-    return { circuit: startSquare(), hist: [], redo: [], look: { size: 1, line: lineIdx, autoNum: true, dots: true, allPlus: false, askLabel: false } };
+/** The editor options remembered in the settings (Settings → `circuitLook`). */
+export type SavedCircuitLook = Pick<CircuitLook, 'autoNum' | 'dots' | 'allPlus' | 'askLabel'>;
+
+/** The editor options: the saved ones (when valid) over the defaults. */
+export function circuitLookFrom(lineIdx: number, saved?: unknown): CircuitLook {
+    const look: CircuitLook = { size: 1, line: lineIdx, autoNum: true, dots: true, allPlus: false, askLabel: false };
+    if (saved && typeof saved === 'object') {
+        const o = saved as Record<string, unknown>;
+        for (const k of ['autoNum', 'dots', 'allPlus', 'askLabel'] as const) if (typeof o[k] === 'boolean') look[k] = o[k];
+    }
+    return look;
+}
+export const savedLook = (l: CircuitLook): SavedCircuitLook => ({ autoNum: l.autoNum, dots: l.dots, allPlus: l.allPlus, askLabel: l.askLabel });
+
+export function newCircuitSession(lineIdx: number, saved?: unknown): CircuitSession {
+    return { circuit: startSquare(), hist: [], redo: [], look: circuitLookFrom(lineIdx, saved) };
 }
 
 type Sel = { kind: 'el'; id: string } | { kind: 'edge'; id: string } | { kind: 'node'; id: string } | { kind: 'multi'; ids: string[] } | null;
@@ -39,13 +53,23 @@ const f1 = (v: number) => Math.round(v * 10) / 10;
 const pathD = polylinePath;
 
 
-/** Small icon of an element symbol (palette buttons). */
-function iconSvg(parent: HTMLElement, t: ElType) {
+/** An element symbol with leads, centered on 0, 0 (about ±33 × ±19). */
+function iconLines(t: ElType): Polyline[] {
     const T = TYPES[t], sym = symbolLocal(t);
     const ls: Polyline[] = [[[-32, 0], [-T.h, 0]], [[T.h, 0], [32, 0]], ...sym.lines, ...(sym.arrow ?? [])];
     if (sym.letter) { const tx = layoutText(sym.letter, 12); ls.push(...tx.lines.map(l => l.map(([x, y]) => [x - tx.width / 2, y + 6] as [number, number]))); }
+    return ls;
+}
+
+/** Small icon of an element symbol (palette buttons). */
+function iconSvg(parent: HTMLElement, t: ElType) {
     const svg = svgEl(parent, 'svg', { viewBox: '-33 -19 66 38', 'aria-hidden': 'true' });
-    svgEl(svg, 'path', { d: pathD(ls), fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    svgEl(svg, 'path', { d: pathD(iconLines(t)), fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+}
+
+/** The element symbol as icon content for `addIcon` (a 0–100 box) – the "Circuit element…" menu. */
+export function elementIconSvg(t: ElType): string {
+    return `<g transform="translate(50 50) scale(1.45)" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${pathD(iconLines(t))}"/></g>`;
 }
 
 /** "Insert circuit" – a quick schematic editor. The result is inserted into the note as ordinary pen strokes. */
@@ -85,7 +109,9 @@ export class CircuitModal extends Modal {
     private redoBtn!: HTMLButtonElement;
     private ro: ResizeObserver | null = null;
 
-    constructor(app: App, private session: CircuitSession, private onInsert: (c: Circuit, look: CircuitLook) => void, private editing = false) {
+    /** `onLook`: after a change in ⚙ options (the plugin remembers them). */
+    constructor(app: App, private session: CircuitSession, private onInsert: (c: Circuit, look: CircuitLook) => void, private editing = false,
+        private onLook?: (look: CircuitLook) => void) {
         super(app);
         this.S = session.circuit;
     }
@@ -154,7 +180,7 @@ export class CircuitModal extends Modal {
         tool('scan', 'Fit the circuit in view', () => { this.fitView(true); this.render(); });
         tool('circle-help', 'How it works', () => this.helpEl.toggleClass('is-open', !this.helpEl.hasClass('is-open')));
         const optBtn = tool('settings', 'Options: numbering, junction dots, + buttons, labels', () => { /* GearPopover */ });
-        this.gear = new GearPopover(contentEl, optBtn, rows => this.fillOptions(rows), () => this.render());
+        this.gear = new GearPopover(contentEl, optBtn, rows => this.fillOptions(rows), () => { this.render(); this.onLook?.({ ...this.look }); });
 
         this.helpEl = this.sheet.createDiv({ cls: 'hw-circuit-help' });
         const ul = this.helpEl.createEl('ul');
@@ -247,7 +273,13 @@ export class CircuitModal extends Modal {
     /** ⚙ options (the same popover as in Insert solid): On / Off for each editor option. */
     private fillOptions(rows: GearRows) {
         const L = this.look;
-        rows.onOff('Automatic numbering (R1, C1, L1, E1, I1)', L.autoNum, v => { L.autoNum = v; });
+        rows.onOff('Automatic numbering (R1, C1, L1, E1, I1)', L.autoNum, v => {
+            if (v === L.autoNum) return;
+            L.autoNum = v;
+            // the labels already on the sheet follow (own labels stay); one undo step
+            const before = this.snapshot();
+            if (setAutoNumbering(this.S, v)) { this.session.hist.push(before); this.session.redo.length = 0; this.updateSel(true); }
+        }, 'Off also removes the automatic labels already in the circuit (your own labels stay).');
         rows.onOff('Junction dots', L.dots, v => { L.dots = v; });
         rows.onOff('+ on all branches', L.allPlus, v => { L.allPlus = v; });
         rows.onOff('Ask for a label after inserting an element', L.askLabel, v => { L.askLabel = v; });

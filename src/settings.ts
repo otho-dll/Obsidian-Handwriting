@@ -69,6 +69,8 @@ export interface HandwritingSettings {
     /** The pages panel button was added to the toolbar (one-time, 3.15). */
     pagesPanelIntro?: boolean;
     circuitIntro?: boolean;
+    /** Options of the circuit editor (⚙: numbering, junction dots, + on all branches, ask for a label). */
+    circuitLook?: { autoNum: boolean; dots: boolean; allPlus: boolean; askLabel: boolean };
     /** The pages panel button left the toolbar once the handle came (one-time, 3.22). */
     pagesHandleIntro?: boolean;
 
