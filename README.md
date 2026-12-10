@@ -29,7 +29,7 @@
 | **Pages panel** | Thumbnails grouped into sections; jump to, reorder, duplicate and restyle pages; two pages side by side |
 | **Page styles** | Portrait, landscape or one endless page; dots, lines, grid, Cornell, music staff and more; light or dark notes |
 | **Images and PDFs** | Paste and crop images, import a PDF and write on it |
-| **Circuit diagrams** | Build a schematic with the pen in seconds (resistors, coils, capacitors, sources, meters, labels); it is inserted in black as ordinary strokes you can erase and write on |
+| **Circuit diagrams** | Build a schematic with the pen in seconds (resistors, coils, capacitors, sources, meters, labels), or drop in a single element; it is inserted in black as ordinary strokes you can erase and write on |
 | **3D solids** | Cube, cuboid, cylinder, tube, cone, sphere, torus, prisms, pyramids… isometric or rotated freely, with dashed hidden edges, center lines, shading in clear tones and colored parts; editable later |
 | **Calculator and plots** | Scientific calculator with units and matrices, editable function plots |
 | **Export and history** | PDF export with bookmarks, printing, automatic version history |
@@ -241,7 +241,13 @@ pen or a finger, no keyboard needed:
   circuit again. On a portrait tablet the sheet fills the whole free height and the panels sit compactly below it.
 - The bar under the panels, next to *Cancel* and *Insert circuit*, has Undo, Redo, Start over, Fit, **?** (these tips) and **⚙**: On / Off
   for automatic numbering, junction dots, + on all branches and "ask for a label after inserting". Lines use your
-  current pen thickness.
+  current pen thickness. Turning **automatic numbering** off also removes the automatic labels already in the circuit
+  (R1, C2…; your own labels stay), turning it on numbers them again (Undo brings them back). The ⚙ options are
+  remembered - after a restart too.
+- **Just one element:** ⋯ menu → **Circuit element…** (also a toolbar shortcut or a radial menu field) - pick a
+  resistor, coil, capacitor, source or meter from the list and it goes into the note with short leads, labeled
+  according to automatic numbering (L1, or none). It is an ordinary circuit drawing: resize it, write on it or open it
+  with *Edit circuit…*.
 
 #### 3D solids
 ⋯ menu (or *+ Insert* / the *Insert* tab), a toolbar shortcut, or the command *Insert 3D solid*. The window is laid
@@ -363,7 +369,7 @@ Settings → Appearance → **Toolbar** decides what is on the toolbar:
 - **Tool options** - popups (tap the active tool again), a **dock**: a floating bar under the toolbar with the active
   tool's thickness, colors and options, or a **side dock**: the same bar upright at the edge, following your pen.
 - **Tools** - hand, eraser, highlighter, selection, shapes, undo / redo (the pen and the colors always stay).
-- **Shortcut buttons** - calculator, zoom, plot, circuit, insert image, pages panel, page style, screenshot,
+- **Shortcut buttons** - calculator, zoom, plot, circuit, circuit element, insert image, pages panel, page style, screenshot,
   import / export PDF, print, version history, fit to width. Reorder (‹ ›), remove (×) or add from *Available*. The
   pages panel is not there by default - it has its own handle at the edge of the view and stays in the ⋯ menu.
 
@@ -384,7 +390,8 @@ rejection.
     highlighter or pen); let go and the previous tool is back.
   - *Radial menu at the pen* (default): tools and colors in a ring around the pen tip. Tap one, or keep the pen down and
     slide towards it. It also opens when you press the button while writing (the stroke being written is then
-    dropped).
+    dropped). **Tool and color in one go:** press the pen on Pen, Highlighter or Shapes, slide onto a color without
+    lifting and lift - that tool is selected in that color (while you hold a tool, the inner ring shows its colors).
   - Also: page menu, undo, redo, Snipping Tool (Windows) or nothing. Holding the pen still on the
     screen (Windows press-and-hold) does not trigger it.
   - **How to press it:** hold the button and **tap the screen** with the pen. Pens on Windows tablets report the
@@ -429,8 +436,8 @@ bottom of each page.
 | Troubleshooting | debug logging (with a log viewer and a button for the developer console – no keyboard needed), performance overlay |
 | About | the logo, name, version, description and author |
 
-Also kept in the settings data: `radialSize` (the radial menu size) and `solidColors` (the colors added with + in the
-Insert solid window).
+Also kept in the settings data: `radialSize` (the radial menu size), `solidColors` (the colors added with + in the
+Insert solid window) and `circuitLook` (the ⚙ options of the circuit editor).
 
 #### Commands (Ctrl/Cmd + P)
 
