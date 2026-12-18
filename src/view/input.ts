@@ -266,6 +266,11 @@ export const inputMixin = defineMixin({
 
             const effectiveTool = getEffectiveTool(e);
             if (effectiveTool === 'hand') return;   // the Hand tool moves the view (navigation.ts setupMousePan)
+            if (effectiveTool === 'fill') {
+                // Bucket: one tap fills the closed area under the pen (view/bucketFill.ts).
+                this.bucketFillAt(pageIndex, getPointerPos(e));
+                return;
+            }
             if (effectiveTool === 'lasso') {
                 const lpos = getPointerPos(e);
                 const bounds = this.selection && this.selection.page === pageIndex ? this.getSelectionBounds() : null;
@@ -566,7 +571,9 @@ export const inputMixin = defineMixin({
                     const corner = first === 'h' ? this.mkPoint(pos.x, p0.y) : this.mkPoint(p0.x, pos.y);
                     currentStroke.points = [p0, corner];
                     const seg2: Stroke = orthoSeg2 ?? { ...currentStroke };
-                    seg2.points = [corner, this.mkPoint(pos.x, pos.y)];
+                    // Own copy of the corner: segments must never share point objects (moving / scaling the
+                    // selection transforms every stroke's points, so a shared point would move twice).
+                    seg2.points = [{ ...corner }, this.mkPoint(pos.x, pos.y)];
                     orthoSeg2 = seg2;
                     const pad = currentStroke.width + 2;
                     clearLive({ x0: Math.min(p0.x, pos.x) - pad, y0: Math.min(p0.y, pos.y) - pad, x1: Math.max(p0.x, pos.x) + pad, y1: Math.max(p0.y, pos.y) + pad });

@@ -56,6 +56,7 @@ import { touchMixin, TouchMethods } from './view/touch';
 import { inkLayerMixin, InkLayerMethods } from './view/inkLayer';
 import { perfOverlayMixin, PerfOverlayMethods } from './view/perfOverlay';
 import { radialMenuMixin, RadialMenuMethods } from './view/radialMenu';
+import { bucketFillMixin, BucketFillMethods } from './view/bucketFill';
 import { DARK_PAPER } from './noteTheme';
 
 /** Built stroke path plus the data used to tell that the stroke has not changed. */
@@ -482,6 +483,9 @@ export default class HandwritingPlugin extends Plugin {
         mem.shapeTriRight = m.shapeTriRight === true;
         mem.shapeOrtho = m.shapeOrtho === true;
         mem.highlighterRound = m.highlighterRound === true;
+        if (isHexColor(m.fillColor)) mem.fillColor = m.fillColor.toLowerCase();
+        mem.fillLight = m.fillLight !== false;
+        if (m.fillGap === 0 || m.fillGap === 1 || m.fillGap === 2) mem.fillGap = m.fillGap;
         return mem;
     }
 
@@ -625,7 +629,7 @@ export class HandwritingView extends TextFileView {
     edgeEls: Partial<Record<'top' | 'right' | 'bottom' | 'left', HTMLElement>> = {};
     resizeObserver!: ResizeObserver;
 
-    currentTool: 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'shape' | 'hand' = 'pen';
+    currentTool: 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'shape' | 'fill' | 'hand' = 'pen';
 
     shapeType: 'line' | 'rect' | 'ellipse' | 'triangle' = 'rect';
     shapeDash: 'solid' | 'dashed' | 'dotted' | 'dashdot' = 'solid';
@@ -642,6 +646,10 @@ export class HandwritingView extends TextFileView {
     orthoMarker: HTMLElement | null = null;
     /** Highlighter: round ends (marker) instead of flat ones. */
     highlighterRound = false;
+    /** Bucket tool: fill color, light (semi-transparent) or solid fill, gap tolerance (0–2: small / medium / large). */
+    fillColor = '#facc15';
+    fillLight = true;
+    fillGap = 1;
     /** Selection menu → "Split along a line…": the next line drawn with the lasso splits the selection. */
     splitMode = false;
 
@@ -661,11 +669,11 @@ export class HandwritingView extends TextFileView {
     sizeMem: { pen: number; highlighter: number; eraser: number; shape: number } = { pen: 1, highlighter: 1, eraser: 1, shape: 1 };
     get activeSizeIndex(): number {
         const t = this.currentTool;
-        return t === 'lasso' || t === 'hand' ? 1 : this.sizeMem[t];
+        return t === 'lasso' || t === 'hand' || t === 'fill' ? 1 : this.sizeMem[t];
     }
     set activeSizeIndex(v: number) {
         const t = this.currentTool;
-        if (t === 'lasso' || t === 'hand') return;
+        if (t === 'lasso' || t === 'hand' || t === 'fill') return;
         this.sizeMem[t] = v;
         this.persistMemory();
     }
@@ -689,6 +697,9 @@ export class HandwritingView extends TextFileView {
         m.shapeTriRight = this.shapeTriRight;
         m.shapeOrtho = this.shapeOrtho;
         m.highlighterRound = this.highlighterRound;
+        m.fillColor = this.fillColor;
+        m.fillLight = this.fillLight;
+        m.fillGap = this.fillGap;
         const snap = JSON.stringify(m);
         if (snap === this.memSnap) return;   // unchanged – nothing to save
         this.memSnap = snap;
@@ -718,7 +729,7 @@ export class HandwritingView extends TextFileView {
     redoBtn: HTMLButtonElement | null = null;
     deleteSelBtn: HTMLButtonElement | null = null;
     activateLasso: (() => void) | null = null;
-    setTool: ((t: 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'shape' | 'hand') => void) | null = null;
+    setTool: ((t: HandwritingView['currentTool']) => void) | null = null;
     /** The tool before the current one (pen side button 'swap'). */
     prevTool: HandwritingView['currentTool'] | null = null;
     /** The tool the toolbar last showed as active (to notice a change and remember `prevTool`). */
@@ -739,7 +750,7 @@ export class HandwritingView extends TextFileView {
     /** Updates the grab cursor (pan key held / Hand tool). */
     syncPanCursor: (() => void) | null = null;
     /** Tool used before the automatic switch to the lasso (after inserting an image / plot / pasting). */
-    toolBeforeInsert: 'pen' | 'highlighter' | 'eraser' | 'shape' | 'hand' | null = null;
+    toolBeforeInsert: Exclude<HandwritingView['currentTool'], 'lasso'> | null = null;
 
     // Lasso selection
     selection: Selection | null = null;
@@ -986,6 +997,9 @@ export class HandwritingView extends TextFileView {
         this.shapeTriRight = mem.shapeTriRight;
         this.shapeOrtho = mem.shapeOrtho;
         this.highlighterRound = mem.highlighterRound;
+        this.fillColor = mem.fillColor || plugin.settings.highlighterPalette[0] || '#facc15';
+        this.fillLight = mem.fillLight;
+        this.fillGap = mem.fillGap;
         this.memSnap = JSON.stringify({ ...mem, sizes: { ...mem.sizes } });
     }
     getViewType() { return VIEW_TYPE_HANDWRITING; }
@@ -1607,5 +1621,5 @@ export class HandwritingView extends TextFileView {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- the view's mixin methods (src/view/*.ts), added to the class right below
-export interface HandwritingView extends HistoryMethods, GeometryMethods, ImagesMethods, CanvasWindowMethods, ImageInsertMethods, PageToolsMethods, ThumbsMethods, CurrentPageMethods, PagesPanelMethods, ToolbarMethods, PdfIOMethods, StrokeDrawMethods, CalcPanelMethods, ClipboardMethods, MenusMethods, SelectionEditMethods, ShapeOpsMethods, VersionsMethods, PositionMethods, AssetsMethods, SelectionMethods, ContextMenuMethods, CircuitInsertMethods, NavigationMethods, InputMethods, PageSizeMethods, ContentsMethods, OledCareMethods, ZoomPanelMethods, TouchMethods, PrintMethods, InkLayerMethods, PerfOverlayMethods, RadialMenuMethods, SolidInsertMethods, PagesHandleMethods, PlotInsertMethods {}
-Object.assign(HandwritingView.prototype, historyMixin, geometryMixin, imagesMixin, canvasWindowMixin, imageInsertMixin, pageToolsMixin, thumbsMixin, currentPageMixin, pagesPanelMixin, toolbarMixin, pdfIOMixin, strokeDrawMixin, calcPanelMixin, clipboardMixin, menusMixin, selectionEditMixin, shapeOpsMixin, versionsMixin, positionMixin, assetsMixin, selectionMixin, contextMenuMixin, circuitInsertMixin, navigationMixin, inputMixin, pageSizeMixin, contentsMixin, oledCareMixin, zoomPanelMixin, touchMixin, printMixin, inkLayerMixin, perfOverlayMixin, radialMenuMixin, solidInsertMixin, pagesHandleMixin, plotInsertMixin);
+export interface HandwritingView extends HistoryMethods, GeometryMethods, ImagesMethods, CanvasWindowMethods, ImageInsertMethods, PageToolsMethods, ThumbsMethods, CurrentPageMethods, PagesPanelMethods, ToolbarMethods, PdfIOMethods, StrokeDrawMethods, CalcPanelMethods, ClipboardMethods, MenusMethods, SelectionEditMethods, ShapeOpsMethods, VersionsMethods, PositionMethods, AssetsMethods, SelectionMethods, ContextMenuMethods, CircuitInsertMethods, NavigationMethods, InputMethods, PageSizeMethods, ContentsMethods, OledCareMethods, ZoomPanelMethods, TouchMethods, PrintMethods, InkLayerMethods, PerfOverlayMethods, RadialMenuMethods, SolidInsertMethods, PagesHandleMethods, PlotInsertMethods, BucketFillMethods {}
+Object.assign(HandwritingView.prototype, historyMixin, geometryMixin, imagesMixin, canvasWindowMixin, imageInsertMixin, pageToolsMixin, thumbsMixin, currentPageMixin, pagesPanelMixin, toolbarMixin, pdfIOMixin, strokeDrawMixin, calcPanelMixin, clipboardMixin, menusMixin, selectionEditMixin, shapeOpsMixin, versionsMixin, positionMixin, assetsMixin, selectionMixin, contextMenuMixin, circuitInsertMixin, navigationMixin, inputMixin, pageSizeMixin, contentsMixin, oledCareMixin, zoomPanelMixin, touchMixin, printMixin, inkLayerMixin, perfOverlayMixin, radialMenuMixin, solidInsertMixin, pagesHandleMixin, plotInsertMixin, bucketFillMixin);

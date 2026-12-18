@@ -1,7 +1,8 @@
 import { defineMixin } from './mixin';
 import { Menu, setIcon } from 'obsidian';
-import { ICON_PEN, ICON_ERASER, ICON_HIGHLIGHTER, ICON_UNDO, ICON_REDO, ICON_TRASH, ICON_SELECT_RECT, ICON_MORE, ICON_SHAPE_LINE, ICON_SHAPE_RECT, ICON_SHAPE_ELLIPSE, ICON_SHAPE_TRIANGLE, ICON_TRI_ISO, ICON_TRI_RIGHT, ICON_FILL, ICON_FILL_NONE, ICON_FILL_LIGHT, ICON_NO_OUTLINE, ICON_LASSO_LOOP, ICON_ARROW, ICON_DASH_SOLID, ICON_DASH_DASHED, ICON_DASH_DOTTED, ICON_DASH_DASHDOT, ICON_SHAPES, ICON_RIGHT_ANGLE_PATH, ICON_SPLIT, shapeFillIcons, thicknessWaveSvg } from '../icons';
+import { ICON_PEN, ICON_ERASER, ICON_HIGHLIGHTER, ICON_UNDO, ICON_REDO, ICON_TRASH, ICON_SELECT_RECT, ICON_MORE, ICON_SHAPE_LINE, ICON_SHAPE_RECT, ICON_SHAPE_ELLIPSE, ICON_SHAPE_TRIANGLE, ICON_TRI_ISO, ICON_TRI_RIGHT, ICON_FILL, ICON_FILL_NONE, ICON_FILL_LIGHT, ICON_NO_OUTLINE, ICON_LASSO_LOOP, ICON_ARROW, ICON_DASH_SOLID, ICON_DASH_DASHED, ICON_DASH_DOTTED, ICON_DASH_DASHDOT, ICON_SHAPES, ICON_RIGHT_ANGLE_PATH, ICON_SPLIT, ICON_BUCKET, shapeFillIcons, thicknessWaveSvg } from '../icons';
 import { Stroke } from '../types';
+import { FILL_GAPS } from './bucketFill';
 import { setSvg, appendSvg } from '../svg';
 
 /** The side dock follows the pen to a new height only when it would move at least this far (px). */
@@ -130,6 +131,9 @@ export const toolbarMixin = defineMixin({
         const secShapes = secTools.createDiv({ cls: "hw-shapes-section" });
         const shapeBtn = this.createToolBtn(secShapes, ICON_SHAPES);
         label(shapeBtn, 'Shapes');
+        // Bucket: tap inside a closed area to fill it.
+        const fillBtn = this.createToolBtn(secTools, ICON_BUCKET);
+        label(fillBtn, 'Bucket fill (tap again: solid / light fill and gap closing)');
         // Hand: dragging with the mouse / pen moves the page (fingers scroll anyway). Off the toolbar by default.
         const handBtn = secTools.createEl('button', { cls: 'hw-tool-btn' });
         setIcon(handBtn, 'hand');
@@ -227,8 +231,37 @@ export const toolbarMixin = defineMixin({
             b.onclick = () => { this.highlighterRound = v; this.persistMemory(); refreshEraseGroup(); };
             return [v, b] as const;
         });
+        // Bucket options (only shown for the bucket): solid / light fill, how wide gaps in outlines get closed.
+        const bucketGroup = sizePop.createDiv({ cls: "hw-menu-group hw-erase-opts" });
+        bucketGroup.createDiv({ cls: "hw-menu-title", text: "Bucket fill" });
+        const bucketRow = <T,>(name: string, opts: [T, string, string][], get: () => T, set: (v: T) => void) => {
+            const row = bucketGroup.createDiv({ cls: 'hw-erase-row' });
+            row.createSpan({ cls: 'hw-erase-name', text: name });
+            const seg = row.createDiv({ cls: 'hw-erase-seg' });
+            const btns = opts.map(([v, text, tip]) => {
+                const b = seg.createEl('button', { text });
+                b.setAttribute('title', tip);
+                b.setAttribute('aria-label', `${name}: ${tip}`);
+                b.onclick = () => { set(v); this.persistMemory(); refreshEraseGroup(); };
+                return [v, b] as const;
+            });
+            return () => btns.forEach(([v, b]) => b.toggleClass('active', get() === v));
+        };
+        const refreshBucketFill = bucketRow<boolean>('Fill', [
+            [false, 'Solid', 'Opaque fill'],
+            [true, 'Light', 'Semi-transparent fill (the paper and lines show through)'],
+        ], () => this.fillLight, (v) => { this.fillLight = v; });
+        const refreshBucketGap = bucketRow<number>('Gaps', [
+            [0, 'Small', `Closes gaps in outlines up to about ${FILL_GAPS[0] * 2} units`],
+            [1, 'Medium', `Closes gaps in outlines up to about ${FILL_GAPS[1] * 2} units`],
+            [2, 'Large', `Closes gaps in outlines up to about ${FILL_GAPS[2] * 2} units (rough sketches)`],
+        ], () => this.fillGap, (v) => { this.fillGap = v; });
         const refreshEraseGroup = () => {
             eraseGroup.toggle(this.currentTool === 'eraser');
+            bucketGroup.toggle(this.currentTool === 'fill');
+            thGroup.toggle(this.currentTool !== 'fill');   // the bucket has no thickness
+            refreshBucketFill();
+            refreshBucketGap();
             refreshShapes();
             refreshHl();
             hlEndGroup.toggle(this.currentTool === 'highlighter');
@@ -436,7 +469,7 @@ export const toolbarMixin = defineMixin({
             const dot = styleBtn.querySelector<HTMLElement>('.hw-style-dot');
             if (!dot) return;
             const t = this.currentTool;
-            const color = t === 'pen' ? this.penColor : t === 'shape' ? this.shapeColor : t === 'highlighter' ? this.highlighterColor : t === 'lasso' ? (this.selectionColor() ?? '') : '';
+            const color = t === 'pen' ? this.penColor : t === 'fill' ? this.fillColor : t === 'shape' ? this.shapeColor : t === 'highlighter' ? this.highlighterColor : t === 'lasso' ? (this.selectionColor() ?? '') : '';
             dot.style.setProperty('--sw', color || 'var(--text-faint)');
             // narrow screen only, and only for tools with colors
             styleBtn.toggle(!!compact && !dockMode() && !styleInline.hasClass('hw-no-colors'));
@@ -447,7 +480,7 @@ export const toolbarMixin = defineMixin({
             const t = this.currentTool;
             // a shape with a light fill and no outline shows its fill color
             const shapeCol = this.shapeFill === 'light' && !this.shapeLineOn && this.shapeType !== 'line' ? (this.shapeFillColor || this.shapeColor) : this.shapeColor;
-            return t === 'pen' ? this.penColor : t === 'shape' ? shapeCol :t === 'highlighter' ? this.highlighterColor : t === 'lasso' ? (this.selectionColor() ?? '') : '';
+            return t === 'pen' ? this.penColor : t === 'fill' ? this.fillColor : t === 'shape' ? shapeCol :t === 'highlighter' ? this.highlighterColor : t === 'lasso' ? (this.selectionColor() ?? '') : '';
         };
         const updateSizeBtn = () => {
             // the thickness dots show the current color
@@ -539,6 +572,9 @@ export const toolbarMixin = defineMixin({
             } else if (this.currentTool === 'eraser') {
                 allSizeBtns.forEach(b => b.disabled = false);
                 secColor.empty();
+            } else if (this.currentTool === 'fill') {
+                // Fill colors: the highlighter palette (light colors that suit areas), custom colors like the shapes.
+                this.renderPalette(secColor, st.highlighterPalette, this.fillColor, 'shape', (c) => { this.fillColor = c.toLowerCase(); this.persistMemory(); updateStyleBtn(); updateSizeBtn(); });
             } else if (this.currentTool === 'lasso') {
                 // Selected strokes: color and thickness change the selection.
                 const kind = this.selectionStyleKind();
@@ -582,7 +618,7 @@ export const toolbarMixin = defineMixin({
             closeSizePop();
             closeStylePop();
             closeSelModePop();
-            [penBtn, eraserBtn, highBtn, lassoBtn, shapeBtn, handBtn].forEach(b => b.removeClass("active"));
+            [penBtn, eraserBtn, highBtn, lassoBtn, shapeBtn, fillBtn, handBtn].forEach(b => b.removeClass("active"));
             btn.addClass("active");
             if (this.currentTool !== 'lasso') this.clearSelection();
             updateSharedUI();
@@ -591,7 +627,7 @@ export const toolbarMixin = defineMixin({
 
         // Tapping the active tool again opens its options: thickness (+ opacity for the pen, + what the eraser erases).
         // With the dock the options are always shown, so a second tap changes nothing.
-        const toolTap = (tool: 'pen' | 'eraser' | 'highlighter', btn: HTMLElement) => {
+        const toolTap = (tool: 'pen' | 'eraser' | 'highlighter' | 'fill', btn: HTMLElement) => {
             if (this.currentTool === tool) {
                 // Dock: the options are already on screen – a second tap keeps them (only popups toggle).
                 if (dockMode()) showDock(); else openToolOptions(btn);
@@ -603,6 +639,7 @@ export const toolbarMixin = defineMixin({
         penBtn.onclick = () => toolTap('pen', penBtn);
         eraserBtn.onclick = () => toolTap('eraser', eraserBtn);
         highBtn.onclick = () => toolTap('highlighter', highBtn);
+        fillBtn.onclick = () => toolTap('fill', fillBtn);
         handBtn.onclick = () => {
             if (this.currentTool === 'hand') return;
             this.currentTool = 'hand';
@@ -611,7 +648,7 @@ export const toolbarMixin = defineMixin({
         label(penBtn, 'Pen (tap again: thickness)');
         label(eraserBtn, 'Eraser (tap again: size and what it erases)');
         label(highBtn, 'Highlighter (tap again: thickness and ends)');
-        const toolBtnOf = (t: string): HTMLElement | null => ({ pen: penBtn, eraser: eraserBtn, highlighter: highBtn, lasso: lassoBtn, shape: shapeBtn, hand: handBtn } as Record<string, HTMLElement>)[t] ?? null;
+        const toolBtnOf = (t: string): HTMLElement | null => ({ pen: penBtn, eraser: eraserBtn, highlighter: highBtn, lasso: lassoBtn, shape: shapeBtn, fill: fillBtn, hand: handBtn } as Record<string, HTMLElement>)[t] ?? null;
         const openToolOptions = (anchor: HTMLElement) => {
             if (dockMode()) { showDock(); return; }
             if (sizePop.style.display !== 'none') { closeSizePop(); return; }
@@ -620,6 +657,7 @@ export const toolbarMixin = defineMixin({
             sizePop.appendChild(thGroup);
             sizePop.appendChild(eraseGroup);
             sizePop.appendChild(hlEndGroup);
+            sizePop.appendChild(bucketGroup);
             updateSharedUI();
             placeBelow(sizePop, anchor);
         };
@@ -683,6 +721,7 @@ export const toolbarMixin = defineMixin({
             [thGroup, { name: 'Thickness', autoClose: true }],
             [eraseGroup, { name: 'Eraser erases', autoClose: false, icon: 'eraser' }],
             [hlEndGroup, { name: 'Highlighter ends', autoClose: true }],
+            [bucketGroup, { name: 'Bucket fill', autoClose: false, icon: 'paint-bucket' }],
             [shapeThGroup, { name: 'Thickness', autoClose: true }],
             [shapeTypeGroup, { name: 'Shape', autoClose: true }],
             [dashGroup, { name: 'Line style', autoClose: true }],
@@ -723,7 +762,7 @@ export const toolbarMixin = defineMixin({
                 return;
             }
             // the eraser options have two rows of choices – an icon says more than one of them
-            const act = g === eraseGroup ? null : Array.from(g.querySelectorAll<HTMLElement>('button.active')).find(x => x.style.display !== 'none') ?? null;
+            const act = g === eraseGroup || g === bucketGroup ? null : Array.from(g.querySelectorAll<HTMLElement>('button.active')).find(x => x.style.display !== 'none') ?? null;
             if (act) {
                 const span = box.createSpan({ cls: 'hw-chip-part' });
                 const dot = act.style.getPropertyValue('--dot');
@@ -813,7 +852,7 @@ export const toolbarMixin = defineMixin({
         };
         const restorePopups = () => {
             // back to the popups, in their original order
-            sizePop.append(thGroup, eraseGroup, hlEndGroup);
+            sizePop.append(thGroup, eraseGroup, hlEndGroup, bucketGroup);
             shapeMenu.append(shapeThGroup, shapeTypeGroup, dashGroup, fillGroup, arrowGroup);
             selModePop.insertBefore(selGroup, selModePop.firstChild);
             secHistory.append(delBtn, spb, smb);   // the selection buttons back on the toolbar
@@ -863,6 +902,7 @@ export const toolbarMixin = defineMixin({
             if (t === 'pen') { parts = [thGroup, styleInline]; drop = [[thGroup], [styleInline]]; }
             else if (t === 'highlighter') { parts = [thGroup, hlEndGroup, styleInline]; drop = [[hlEndGroup], [thGroup], [styleInline]]; }
             else if (t === 'eraser') { parts = [thGroup, eraseGroup]; drop = [[eraseGroup], [thGroup]]; }
+            else if (t === 'fill') { parts = [bucketGroup, styleInline]; drop = [[bucketGroup], [styleInline]]; }
             else if (t === 'shape') {
                 parts = [shapeTypeGroup, shapeThGroup, dashGroup, fillGroup, arrowGroup, styleInline];
                 drop = [[arrowGroup], [shapeThGroup], [shapeTypeGroup], [styleInline]];
@@ -888,7 +928,7 @@ export const toolbarMixin = defineMixin({
             else { dock.style.removeProperty('--hw-side-dock-max'); sideTop = -1; }
             // line style + fill: always one folded chip (changed less often than the shape and its color); in the side
             // dock also the wide groups with text (eraser and highlighter options, shape options)
-            const always = [[dashGroup, fillGroup], ...(edge ? [[eraseGroup], [hlEndGroup], [arrowGroup]] : [])];
+            const always = [[dashGroup, fillGroup], ...(edge ? [[eraseGroup], [hlEndGroup], [bucketGroup], [arrowGroup]] : [])];
             fitDock(drop.map(gs => gs.filter(g => parts.includes(g))), always.map(gs => gs.filter(g => parts.includes(g))));
             positionDock();
         };
@@ -932,7 +972,7 @@ export const toolbarMixin = defineMixin({
 
         this.activateLasso = () => { this.currentTool = 'lasso'; updateActiveTool(lassoBtn); };
         this.setTool = (t) => {
-            const btn = { pen: penBtn, eraser: eraserBtn, highlighter: highBtn, lasso: lassoBtn, shape: shapeBtn, hand: handBtn }[t];
+            const btn = { pen: penBtn, eraser: eraserBtn, highlighter: highBtn, lasso: lassoBtn, shape: shapeBtn, fill: fillBtn, hand: handBtn }[t];
             this.currentTool = t;
             updateActiveTool(btn);
         };
@@ -968,10 +1008,10 @@ export const toolbarMixin = defineMixin({
         };
         this.openEraserOptions = (anchor: HTMLElement) => openToolOptions(anchor);
         const itemEls: Record<string, HTMLElement[]> = {
-            hand: [handBtn], eraser: [eraserBtn], highlighter: [highBtn], lasso: [lassoBtn], shapes: [secShapes],
+            hand: [handBtn], eraser: [eraserBtn], highlighter: [highBtn], lasso: [lassoBtn], shapes: [secShapes], fill: [fillBtn],
             undo: [this.undoBtn, this.redoBtn].filter((b): b is HTMLButtonElement => !!b),
         };
-        const toolItem: Record<string, string> = { hand: 'hand', eraser: 'eraser', highlighter: 'highlighter', lasso: 'lasso', shape: 'shapes' };
+        const toolItem: Record<string, string> = { hand: 'hand', eraser: 'eraser', highlighter: 'highlighter', lasso: 'lasso', shape: 'shapes', fill: 'fill' };
         markHiddenTool = () => {
             const id = toolItem[this.currentTool];
             moreBtn.toggleClass('hw-more-active', !!id && this.plugin.settings.toolbarHidden.includes(id));

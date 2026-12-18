@@ -1,6 +1,6 @@
 import { defineMixin } from './mixin';
 import { Notice } from 'obsidian';
-import { newId } from '../utils';
+import { newId, unsharePoints } from '../utils';
 import { Point, Stroke, ImageItem, AttrChange } from '../types';
 
 /** Stroke fields a stretch can change (rotated shapes become closed polygons). */
@@ -38,6 +38,7 @@ export const shapeOpsMixin = defineMixin({
     /** Non-proportional scaling around (ax, ay): x by kx, y by ky. Line widths stay the same. */
     stretchItems(strokes: Stroke[], images: ImageItem[], ax: number, ay: number, kx: number, ky: number) {
         const uneven = Math.abs(kx - ky) > 1e-9;
+        unsharePoints(strokes);
         for (const s of strokes) {
             // A rotated shape (other than by 180°) stays itself only when scaled evenly.
             if (uneven && s.shape && s.shape !== 'line' && s.rot && Math.abs(Math.sin(s.rot)) > 1e-6) this.shapeToPolygon(s);

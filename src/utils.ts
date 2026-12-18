@@ -49,6 +49,22 @@ export function newId(): string {
     return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 
+/**
+ * Makes sure no point object is shared between strokes (or used twice in one stroke): a repeated one is replaced
+ * by its own copy. Transforms move points in place, so a shared point would otherwise be moved twice.
+ */
+export function unsharePoints(strokes: { points: { x: number; y: number }[] }[]) {
+    const seen = new Set<object>();
+    for (const s of strokes) {
+        const pts = s.points;
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            if (seen.has(p)) pts[i] = { ...p };
+            else seen.add(p);
+        }
+    }
+}
+
 export function rotatePointAbout(p: { x: number; y: number }, cx: number, cy: number, a: number): { x: number; y: number } {
     const cos = Math.cos(a), sin = Math.sin(a);
     const dx = p.x - cx, dy = p.y - cy;

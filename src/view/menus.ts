@@ -61,7 +61,7 @@ export const menusMixin = defineMixin({
 
         // Buttons moved from the toolbar to this menu (Settings → Toolbar).
         const hidden = new Set(st.toolbarHidden);
-        const tool = (id: string, title: string, icon: string, t: 'eraser' | 'highlighter' | 'lasso' | 'shape' | 'hand') => {
+        const tool = (id: string, title: string, icon: string, t: 'eraser' | 'highlighter' | 'lasso' | 'shape' | 'fill' | 'hand') => {
             if (!hidden.has(id)) return false;
             menu.addItem(i => i.setTitle(title).setIcon(icon).setChecked(this.currentTool === t).onClick(() => {
                 this.setTool?.(t);
@@ -75,6 +75,7 @@ export const menusMixin = defineMixin({
         any = tool('highlighter', 'Highlighter', 'highlighter', 'highlighter') || any;
         any = tool('lasso', 'Select', 'lasso', 'lasso') || any;
         any = tool('shapes', 'Shapes…', 'shapes', 'shape') || any;
+        any = tool('fill', 'Bucket fill', 'paint-bucket', 'fill') || any;
         if (hidden.has('undo')) {
             menu.addItem(i => i.setTitle('Undo').setIcon('undo-2').setDisabled(this.undoStack.length === 0).onClick(() => this.undo()));
             menu.addItem(i => i.setTitle('Redo').setIcon('redo-2').setDisabled(this.redoStack.length === 0).onClick(() => this.redo()));

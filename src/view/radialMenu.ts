@@ -1,5 +1,5 @@
 import { defineMixin } from './mixin';
-import { ICON_CALC_MINI, ICON_ERASER, ICON_HIGHLIGHTER, ICON_LASSO_LOOP, ICON_PEN, ICON_REDO, ICON_SHAPES, ICON_UNDO } from '../icons';
+import { ICON_BUCKET, ICON_CALC_MINI, ICON_ERASER, ICON_HIGHLIGHTER, ICON_LASSO_LOOP, ICON_PEN, ICON_REDO, ICON_SHAPES, ICON_UNDO } from '../icons';
 import { setSvg } from '../svg';
 import { QUICK_ACTIONS, quickAction } from '../quickActions';
 
@@ -12,6 +12,7 @@ export const RADIAL_TOOLS: { id: string; label: string; icon: string }[] = [
     { id: 'eraser', label: 'Eraser', icon: ICON_ERASER },
     { id: 'lasso', label: 'Selection', icon: ICON_LASSO_LOOP },
     { id: 'shape', label: 'Shapes', icon: ICON_SHAPES },
+    { id: 'fill', label: 'Bucket fill', icon: ICON_BUCKET },
     { id: 'hand', label: 'Hand (move the page)', icon: ICON_HAND },
     { id: 'undo', label: 'Undo', icon: ICON_UNDO },
     { id: 'redo', label: 'Redo', icon: ICON_REDO },
@@ -19,7 +20,7 @@ export const RADIAL_TOOLS: { id: string; label: string; icon: string }[] = [
 ];
 export const DEFAULT_RADIAL_ITEMS = ['pen', 'highlighter', 'eraser', 'lasso', 'shape', 'undo'];
 export const RADIAL_MIN = 2, RADIAL_MAX = 8;
-const TOOL_IDS = new Set(['pen', 'highlighter', 'eraser', 'lasso', 'shape', 'hand', 'undo', 'redo']);
+const TOOL_IDS = new Set(['pen', 'highlighter', 'eraser', 'lasso', 'shape', 'fill', 'hand', 'undo', 'redo']);
 
 /** Everything that can go on the outer ring, in groups (for the "+" menu in the settings). */
 export function radialChoices(): { group: string; id: string; label: string; icon: string }[] {
@@ -230,7 +231,7 @@ export const radialMenuMixin = defineMixin({
             const id = e.id;
             const run = id === 'undo' ? () => this.undo() : id === 'redo' ? () => this.redo()
                 : id === 'minicalc' ? () => this.toggleCalculator('mini', { x: cx, y: cy })
-                : TOOL_IDS.has(id) ? () => this.setTool?.(id as 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'shape' | 'hand')
+                : TOOL_IDS.has(id) ? () => this.setTool?.(id as 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'shape' | 'fill' | 'hand')
                 : () => this.runQuickAction(id);
             const active = cur === id || ((id === 'calculator' || id === 'minicalc') && !!this.calcPanelEl) || (id === 'pages' && !!this.pagesPanelEl);
             return { ...e, active, run };

@@ -188,10 +188,14 @@ export interface ToolMemory {
     shapeOrtho: boolean;
     /** Highlighter: round ends and corners like a felt-tip marker (false = flat, chisel-like ends). */
     highlighterRound: boolean;
+    /** Bucket tool: fill color ('' = the first highlighter color), light fill, gap tolerance 0–2. */
+    fillColor: string;
+    fillLight: boolean;
+    fillGap: number;
 }
 
 export function defaultMemory(): ToolMemory {
-    return { sizes: { pen: 1, highlighter: 1, eraser: 1, shape: 1 }, penColor: '', highlighterColor: '', customPen: [], customHigh: [], shapeColor: '', shapeFillColor: '', customShape: [], shapeType: 'rect', shapeDash: 'solid', shapeFill: 'none', shapeOutline: true, shapeArrow: false, shapeTriRight: false, shapeOrtho: false, highlighterRound: false };
+    return { sizes: { pen: 1, highlighter: 1, eraser: 1, shape: 1 }, penColor: '', highlighterColor: '', customPen: [], customHigh: [], shapeColor: '', shapeFillColor: '', customShape: [], shapeType: 'rect', shapeDash: 'solid', shapeFill: 'none', shapeOutline: true, shapeArrow: false, shapeTriRight: false, shapeOrtho: false, highlighterRound: false, fillColor: '', fillLight: true, fillGap: 1 };
 }
 
 export const DEFAULT_PEN_SIZES = [0.5, 1, 2];

@@ -1,5 +1,5 @@
 import { defineMixin } from './mixin';
-import { rotatePointAbout } from '../utils';
+import { rotatePointAbout, unsharePoints } from '../utils';
 import { Stroke, ImageItem, HistoryEntry, AttrChange } from '../types';
 
 /** Maximum number of undo steps (older ones are forgotten – saves memory during long sessions). */
@@ -28,6 +28,7 @@ export const historyMixin = defineMixin({
 
     translateItems(strokes: Stroke[], images: ImageItem[], dx: number, dy: number) {
         // Bounding boxes are moved together with the strokes (instead of recomputing them for the whole note).
+        unsharePoints(strokes);
         for (const s of strokes) {
             for (const p of s.points) { p.x += dx; p.y += dy; }
             const b = this.bboxCache.get(s);
@@ -37,6 +38,7 @@ export const historyMixin = defineMixin({
     },
 
     scaleItems(strokes: Stroke[], images: ImageItem[], ax: number, ay: number, k: number) {
+        unsharePoints(strokes);
         for (const s of strokes) {
             for (const p of s.points) {
                 p.x = ax + (p.x - ax) * k;
@@ -55,6 +57,7 @@ export const historyMixin = defineMixin({
     // Rotation around point (cx, cy). Rectangles, ellipses and triangles rotate around their own center (the rot field)
     // and their center moves along a circle; lines and freehand strokes rotate their points.
     rotateItems(strokes: Stroke[], images: ImageItem[], cx: number, cy: number, a: number) {
+        unsharePoints(strokes);
         for (const s of strokes) {
             if (s.shape === 'rect' || s.shape === 'ellipse' || s.shape === 'triangle') {
                 const p0 = s.points[0];

@@ -46,7 +46,9 @@ export const ICON_HISTORY = '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2
 export const ICON_ZOOM_PEN = '<circle cx="10" cy="10" r="7"/><path d="m21 21-6-6"/><path d="M7.5 12.5 11.8 8.2a1 1 0 0 1 1.4 1.4L8.9 13.9 7 14.5z"/>';
 
 /** Shapes tool on the toolbar: one fixed icon (triangle, square, circle) – the chosen shape is in its options. */
-export const ICON_SHAPES = `<path d="M8.3 10a.7.7 0 0 1-.63-1.08L11.4 3a.7.7 0 0 1 1.2-.04L16.3 8.9a.7.7 0 0 1-.57 1.1Z"></path><rect x="3" y="14" width="7" height="7" rx="1"></rect><circle cx="17.5" cy="17.5" r="3.5"></circle>`;
+/** Bucket fill (Lucide "paint-bucket"). */
+export const ICON_BUCKET = `<path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"></path><path d="m5 2 5 5"></path><path d="M2 13h15"></path><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"></path>`;
+export const ICON_SHAPES =`<path d="M8.3 10a.7.7 0 0 1-.63-1.08L11.4 3a.7.7 0 0 1 1.2-.04L16.3 8.9a.7.7 0 0 1-.57 1.1Z"></path><rect x="3" y="14" width="7" height="7" rx="1"></rect><circle cx="17.5" cy="17.5" r="3.5"></circle>`;
 export const ICON_RIGHT_ANGLE_PATH = `<path d="M4 19h7V8h9"></path><circle cx="11" cy="19" r="1" fill="currentColor"></circle><circle cx="11" cy="8" r="1" fill="currentColor"></circle>`;
 export const ICON_SPLIT = `<rect x="4" y="4" width="16" height="16" rx="1"></rect><path d="M2 22 22 2" stroke-dasharray="3 2.5"></path>`;
 

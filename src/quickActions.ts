@@ -45,5 +45,6 @@ export const TOOLBAR_ITEMS: { id: string; label: string }[] = [
     { id: 'highlighter', label: 'Highlighter' },
     { id: 'lasso', label: 'Selection (lasso / rectangle)' },
     { id: 'shapes', label: 'Shapes' },
+    { id: 'fill', label: 'Bucket fill' },
     { id: 'undo', label: 'Undo and redo' },
 ];
